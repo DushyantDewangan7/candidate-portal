@@ -71,6 +71,7 @@ DODO_API_KEY=<your Dodo test-mode API key>
 DODO_WEBHOOK_SECRET=whsec_...         # only if Dodo can reach you (see below)
 DODO_PRODUCT_EXAM_FEE=pdt_...         # otherwise products are found by name, or created once
 DODO_PRODUCT_OBJECTION=pdt_...
+DODO_BRAND_ID=bnd_...                 # the Dodo brand whose name and logo checkout shows
 ```
 
 then `docker compose up -d payments payments-worker`. Pressing **Pay** sends the candidate to Dodo's test checkout (test card `4576 2389 1277 1450`, any future expiry, CVV `123`) and back to the fee page, which asks payments to check with Dodo. The money rules do not change: an order is settled only by asking Dodo for the session and payment (never by the redirect or the webhook), one checkout session per attempt (idempotency key), pressing Pay again reopens the same page, refunds carry idempotency keys and check the payment's existing refunds first. The fee products are created tax-inclusive, so the amount charged is exactly ₹500 or ₹100.

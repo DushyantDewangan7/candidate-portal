@@ -122,6 +122,23 @@ describe('dodo gateway', () => {
   });
 });
 
+describe('dodo brand', () => {
+  it('with DODO_BRAND_ID, fee products are created under that brand and other brands are not reused', async () => {
+    let body: any;
+    fakeDodo({
+      'GET /products': () => ({ json: { items: [{ product_id: 'pdt_other', name: 'ParikshaHub exam fee', price: 50_000, currency: 'INR', is_recurring: false, brand_id: 'bnd_main' }] } }),
+      'POST /products': (c) => {
+        body = c.body;
+        return { json: { product_id: 'pdt_branded' } };
+      },
+      'POST /checkouts': () => ({ json: { session_id: 'cks_b', checkout_url: 'https://checkout.dodo.test/b' } }),
+    });
+    const gw = dodoGateway({ ...cfg, productIds: {}, brandId: 'bnd_ph' }, () => NOW);
+    await gw.charge({ attemptId: 'att-b', orderId: 'ord-b', amountPaise: 50_000, purpose: 'EXAM_FEE', candidateId: 'C2' });
+    expect(body.brand_id).toBe('bnd_ph');
+  });
+});
+
 describe('dodo webhook signature (Standard Webhooks)', () => {
   const key = Buffer.from('a-test-signing-secret-of-some-length');
   const secret = `whsec_${key.toString('base64')}`;

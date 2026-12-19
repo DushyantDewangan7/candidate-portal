@@ -24,6 +24,8 @@ export interface DodoConfig {
   timeoutMs: number;
   /** Optional fixed product ids; otherwise products are found by name, or created once. */
   productIds: Partial<Record<'EXAM_FEE' | 'OBJECTION', string>>;
+  /** Optional Dodo brand for the fee products: checkout shows the brand's name and logo. */
+  brandId?: string;
 }
 
 export function dodoConfigFromEnv(): DodoConfig {
@@ -37,6 +39,7 @@ export function dodoConfigFromEnv(): DodoConfig {
       ...(process.env.DODO_PRODUCT_EXAM_FEE ? { EXAM_FEE: process.env.DODO_PRODUCT_EXAM_FEE } : {}),
       ...(process.env.DODO_PRODUCT_OBJECTION ? { OBJECTION: process.env.DODO_PRODUCT_OBJECTION } : {}),
     },
+    ...(process.env.DODO_BRAND_ID ? { brandId: process.env.DODO_BRAND_ID } : {}),
   };
 }
 
@@ -83,13 +86,15 @@ export function dodoGateway(cfg: DodoConfig = dodoConfigFromEnv(), now: () => nu
   function productFor(purpose: 'EXAM_FEE' | 'OBJECTION', amountPaise: number): Promise<string> {
     const fixed = cfg.productIds[purpose];
     if (fixed) return Promise.resolve(fixed);
-    const key = `${purpose}:${amountPaise}:${cfg.currency}`;
+    const key = `${purpose}:${amountPaise}:${cfg.currency}${cfg.brandId ? `:${cfg.brandId}` : ''}`;
     let p = products.get(key);
     if (!p) {
       p = (async () => {
         const list = await call('GET', '/products?page_size=100');
         const found = (list.json?.items ?? []).find(
-          (x: any) => x.name === PRODUCT_NAMES[purpose] && Number(x.price) === amountPaise && String(x.currency) === cfg.currency && !x.is_recurring,
+          (x: any) =>
+            x.name === PRODUCT_NAMES[purpose] && Number(x.price) === amountPaise && String(x.currency) === cfg.currency && !x.is_recurring &&
+            (!cfg.brandId || x.brand_id === cfg.brandId),
         );
         if (found) return String(found.product_id);
         const created = await call(
@@ -99,6 +104,7 @@ export function dodoGateway(cfg: DodoConfig = dodoConfigFromEnv(), now: () => nu
             name: PRODUCT_NAMES[purpose],
             description: purpose === 'EXAM_FEE' ? 'Written exam fee (one per applicant)' : 'Answer-key objection fee (per question, refunded if upheld)',
             tax_category: 'digital_products',
+            ...(cfg.brandId ? { brand_id: cfg.brandId } : {}),
             // Tax-inclusive, so the amount charged is exactly the fee the ledger expects.
             price: { type: 'one_time_price', price: amountPaise, currency: cfg.currency, discount: 0, purchasing_power_parity: false, tax_inclusive: true },
           },

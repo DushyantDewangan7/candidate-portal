@@ -58,6 +58,7 @@ x-gateway-env: &gateway-env
   DODO_CURRENCY: ${DODO_CURRENCY:-INR}
   DODO_PRODUCT_EXAM_FEE: ${DODO_PRODUCT_EXAM_FEE:-}
   DODO_PRODUCT_OBJECTION: ${DODO_PRODUCT_OBJECTION:-}
+  DODO_BRAND_ID: ${DODO_BRAND_ID:-}
 
 x-health: &health
   interval: 5s
