@@ -186,6 +186,7 @@ Honest list, most important first.
 - **Admit cards show the district, not the street address**, because the seat event does not carry the centre address (an additive contract change would fix it).
 - **Department secrets** are derived from one base secret for the demo; production would store one secret per department in a vault.
 - **The UI is deliberately plain.** There is no attendance entry form (the API and the runner do it).
+- **One intermittent test.** In one of eight full test-suite runs, the notifications test "result messages are held until the minute" failed once; it passed in every other full run and in five isolated runs. Not yet explained; likely a timing assumption in the test.
 - **Windows note:** Vitest on Windows fails when the shell's drive letter is lower-case; the config normalises it. The reviewer path (Linux containers) is unaffected.
 
 ## 8. Where I used AI and how I checked it

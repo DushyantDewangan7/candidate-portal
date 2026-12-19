@@ -26,10 +26,12 @@ Per the hiring team's update there is no public deployment; the setup below is w
 | Admit cards, 10,001 PDFs, one worker container (2 at a time), killed once halfway and restarted | 170 s end to end (~59 cards/s per worker); PDF render 13–21 ms, render + store + commit 35–46 ms per card |
 | Photo update → new admit card (urgent queue) | 0.5 s |
 | Admit-card status lookups, 4,000 at 200 concurrent | ~1,150/s, p50 157 ms, p95 373 ms, 0 errors |
-| Sheet upload through the hub simulator, 10,000 sheets in 1,000-sheet batches | see S9 log (seconds per batch) |
+| Sheet upload through the hub simulator, 9,100 sheets in 1,000-sheet batches, then read by one scan-worker, plus 43 objections filed and paid (S9) | ~98 s in total |
 | Rescoring 3,362 sheets with the worker killed after 1,734 | done in 33 s including ~28 s for the lock on the dead worker's chunk to expire |
 | Every service's invariant report | ~100 ms each at 10,000 candidates |
-| Result lookups through nginx (k6) | see section 4 |
+| Result lookups through nginx (k6), one public-query container | ~960/s at 600 users, p50 12 ms, p95 200 ms, 0 errors; saturates at ~1,200/s |
+| Result lookups, three public-query containers | ~2,070/s at 2,000 users, p95 560 ms, 0 errors (laptop CPU shared with k6, nginx and Postgres) |
+| Result SMS at the vendor cap | 10,000 messages in ~146 s (the 100/s limiter holds); 2% silently lost and re-sent on WhatsApp after the 10-minute receipt time-out |
 
 ## 3. Admit-card release
 
@@ -49,7 +51,17 @@ Per the hiring team's update there is no public deployment; the setup below is w
 
 **Lookups.** public-query answers from its own Postgres tables with a Redis cache in front; it never calls scoring. The revision becomes visible by the shared clock, not by a write at the minute, so there is no thundering herd of writes and nothing to fail at 10:00:00.
 
-<!-- K6_RESULTS -->
+**Load test (measured).** `docker compose run --rm k6` ramps simulated candidates (each from its own address, so the per-IP rate limit applies per candidate) through nginx to `POST /api/public-query/results/lookup`.
+
+| Setup | Users (peak) | Throughput | p50 | p95 | Errors |
+|---|---|---|---|---|---|
+| 1 public-query container | 600 | 957 req/s | 12 ms | 200 ms | 0 (69 "not published": applicants with no result) |
+| 1 public-query container | 2,000 | 1,195 req/s | 254 ms | 2.3 s | 1.7% (502/504) |
+| 3 public-query containers | 2,000 | 2,074 req/s | 65 ms | 563 ms | 0 |
+
+**Where it starts to struggle.** One public-query process is single-threaded Node: it saturates at ~1,200 lookups/s while Postgres stays under 3% CPU and Redis under 2%, so the read side scales out horizontally and the database is not the limit at this size. A first version of the gateway failed at ~700 req/s with 502s: nginx opened a new upstream connection per request and ran out of local ports. Upstream keep-alive fixed it.
+
+**Sizing for result day.** 20 lakh lookups in the first hour is 555/s on average; plan for 5,000/s in the first minutes. At ~900 req/s per container with p95 under 250 ms, that is 6 containers for the peak plus headroom: run 8 behind the load balancer from 30 minutes before the minute, with the result response cacheable per candidate for its revision. Postgres reads are served mostly from the Redis cache; a read replica for public-query is the next step past ~10,000/s.
 
 **Notifications (decision C1).** The SMS vendor's 100/s cap gives 1.8 lakh in 30 minutes, so SMS alone cannot meet the target. With WhatsApp first for the ~85% who have it and SMS for the rest, SMS carries ~1.35 lakh (22.5 min at the cap) and WhatsApp ~7.65 lakh (needs ~425/s, within a business-tier WhatsApp account, or several sender numbers). Messages released at the minute; silent SMS loss detected after 10 minutes without a receipt and retried on WhatsApp; candidates with no second channel go to a helpdesk call list.
 

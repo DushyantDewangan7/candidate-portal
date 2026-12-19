@@ -39,6 +39,7 @@ docker compose run --rm runner scenario 4 --seed 42   # one scenario, end to end
 docker compose run --rm runner all --seed 42          # the whole exam lifecycle in order
 docker compose run --rm runner invariants             # invariant report from every service
 docker compose run --rm k6                            # result-lookup load test (run scenario 12 first)
+docker compose run --rm -e PEAK_VUS=2000 k6           # push harder to find where it struggles
 ```
 
 The runner is repeatable from its seed: the seed decides the candidates' answers, the faults injected and the order of actions.
@@ -47,6 +48,7 @@ The runner is repeatable from its seed: the seed decides the candidates' answers
 
 ```bash
 docker compose up -d --scale admit-card-worker=3     # more workers of any kind
+docker compose up -d --scale public-query=3          # more read-side capacity for result day (nginx balances across them)
 docker compose kill scoring-worker                   # kill one component; watch the rest cope
 docker compose start scoring-worker
 docker compose logs -f admit-card-worker             # every line carries a traceId
