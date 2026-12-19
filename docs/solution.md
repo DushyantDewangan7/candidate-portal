@@ -164,9 +164,30 @@ flowchart LR
 
 ## 6. Scenarios: status
 
-_Filled in from the scenario runner (`docker compose run --rm runner all --seed 42`)._
+All 18 scenarios pass end to end on a stack started from empty volumes (`docker compose down -v && docker compose up --build`, then `docker compose run --rm runner all --seed 42`, 19 Dec 2026). After every scenario the runner checks all 33 invariants of the 8 services: 594 checks, all held. Each scenario's logic is also covered by the owning service's automated tests (141 tests pass; 1 full-scale benchmark is skipped unless `FULL_SCALE=1`).
 
-<!-- SCENARIO_TABLE -->
+| # | Scenario | Status | What the run showed (seed 42, 10,000 candidates) |
+|---|---|---|---|
+| 1 | Gateway times out, success callback twice, one an hour late | **Pass** | Same order reused on the second press; paid after the status query; late duplicate ignored; gateway ledger: one capture, ₹500 net |
+| 2 | Allocation; no overfill; accessibility; identical re-run | **Pass** | 10,001 seated; re-run: same input and output hash, 0 seat changes; 0 centre-shifts over capacity; 55/55 accessibility needs met |
+| 3 | Centre with its candidates cancels | **Pass** | 330 moved (scaled from 900), nobody else moved; all reissued for the new centre; old QR codes show REPLACED; one message each, never twice per channel |
+| 4 | Admit cards, worker killed halfway | **Pass** | Worker exited (137) after 5,303 of 10,001 cards and was restarted; run finished 10,001/10,001, 0 gaps, 0 duplicates |
+| 5 | Photo updated after the card | **Pass** | Only that card reissued (v2 in 0.5 s via the urgent queue); v1 revoked and its QR shows REPLACED; neighbours unchanged |
+| 6 | Thousands of downloads during generation | **Pass** | 4,000 status checks at 200 concurrent, ~1,150/s, 0 errors; every candidate saw where their card is |
+| 7 | Broken upload resumes; same batch twice | **Pass** | Upload broke at 200/400; resume sent exactly the 200 missing; batch uploaded twice stored each sheet once |
+| 8 | 3,000 unreadable sheets | **Pass** | 33 (0.33%, as 3,000/9 lakh) went to people; scoring continued; normalisation blocked until they were captured |
+| 9 | Objections paid, upheld refunded once | **Pass** | 43 filed and paid (scaled from 12,000); 29 upheld and refunded once; 14 rejected; re-publishing the key decided nothing twice |
+| 10 | Revised key: 3 changed, 1 dropped | **Pass** | 3,325 shift-2 sheets rescored; candidates see exactly Q17, Q42, Q88, Q103 with per-question marks that add up; image hash, key and normalisation versions shown |
+| 11 | Scoring worker crashes mid-rescore | **Pass** | Worker died after 1,684 sheets; all chunks of both shifts finished; every sheet scored exactly once |
+| 12 | Live at the minute; lookups with scoring stopped | **Pass** | Before the minute 50/50 lookups "not published"; scoring and its worker stopped; at the minute 400/400 see the same revision |
+| 13 | 9 lakh SMS at 100/s with 2% silent loss | **Pass** (scaled) | 10,000 SMS in 165 s at the cap; 187 lost silently, reached on WhatsApp; 34 with no second channel listed for a call; no duplicates per channel |
+| 14 | Wrong normalisation found after publication | **Pass** | Revision 2 with the reason (shift 2 SD 38.88 → 36.00); ranks changed; all 11 affected departments, down for a simulated day, got every change in order, no gaps |
+| 15 | Attendance late and out of order | **Pass** | Report #770 accepted; #769 arriving 3 h later ignored; the absent candidate's sheet flagged, not scored |
+| 16 | Corrupt image in the queue | **Pass** | Quarantined after 3 tries; the 50 sheets around it read; alert raised |
+| 17 | Event changes shape, old and new side by side | **Pass** | AdmitCardIssued from a v1 and a v2 producer, each handled by public-query (reads v1) and notifications (reads v2) |
+| 18 | Merit list deleted and rebuilt | **Pass** | Rebuilt merit hash equals the published hash; public-query read model rebuilt from the producers' history; lookups identical |
+
+What "scaled" means: the brief's sizes (900 candidates at a centre, 12,000 objections, 3,000 unreadable sheets, 9 lakh SMS) are kept as proportions of the 10,000-candidate demo. The full-size figures are extrapolated in operations.md from these measured rates.
 
 ## 7. Known bugs and limitations
 
