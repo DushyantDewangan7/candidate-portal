@@ -3,11 +3,12 @@ import { useAction, useLoad, type Loaded } from '../../hooks';
 import { arr, clockTime, dateTime, pick, rupees } from '../../fmt';
 import { EXAM_FEE } from '../../reference';
 import { DL, OpenLink, PageHead, Panel, Problem, Section, StatusStamp } from '../../ui';
-import { feeStamp, feeState, isPaid, orderId, useApplication, useOrders } from './shared';
+import { feeStamp, feeState, goToCheckout, isPaid, orderId, useApplication, useOrders, useReturnFromCheckout } from './shared';
 
 export function CandidateFee() {
   const app = useApplication();
   const { orders, feeOrders } = useOrders();
+  useReturnFromCheckout(orders.reload);
   const noApplication = app.error?.status === 404;
   return (
     <main id="main" className="page">
@@ -33,6 +34,7 @@ function attemptText(t: any): Array<[string, string, boolean]> {
   const lines: Array<[string, string, boolean]> = [[String(pick(t, 'createdAt') ?? ''), 'Payment started', false]];
   if (st === 'SUCCESS') lines.push([String(pick(t, 'resolvedAt') ?? ''), 'Gateway confirmed payment', true]);
   else if (st === 'FAILED') lines.push([String(pick(t, 'resolvedAt') ?? ''), 'Declined by the bank. Nothing charged', false]);
+  else if (pick(t, 'checkoutUrl')) lines.push(['', 'Waiting for you to pay on the payment page. Nothing is charged twice', false]);
   else lines.push(['', 'Waiting for the gateway to confirm. Nothing is charged twice', false]);
   return lines;
 }
@@ -45,11 +47,14 @@ function FeeSection({ app, orders, feeOrders }: { app: any; orders: Loaded<any>;
     // POST /orders returns the one exam-fee order, creating it the first time.
     const o = latest && !isPaid(latest) ? latest : await api('payments', '/orders', { body: { purpose: 'EXAM_FEE' } });
     const r = await apiResponse('payments', `/orders/${encodeURIComponent(orderId(o))}/pay`, { method: 'POST', body: {} });
+    if (goToCheckout(r)) return { status: r.status, data: r.data };
     orders.reload();
     return { status: r.status, data: r.data };
   });
   const processing = !paid && (pay.result?.status === 202 || st === 'PENDING');
   const attempts: any[] = arr(detail.data, 'attempts');
+  // Hosted checkout: the open attempt's page, to finish paying (never a second charge).
+  const openCheckout = attempts.find((a) => String(pick(a, 'status')).toUpperCase() === 'PENDING' && pick(a, 'checkoutUrl'));
 
   return (
     <Section title="Payment" id="fee" icon="rupee" tools={feeStamp({ waived, paid, processing, st })}>
@@ -61,8 +66,18 @@ function FeeSection({ app, orders, feeOrders }: { app: any; orders: Loaded<any>;
             <div className="stack">
               {processing && (
                 <p className="note warn">
-                  {pick(pay.result?.data, 'message') ?? 'Waiting for the bank to confirm.'} You will never be charged twice. This page checks by itself.
+                  {openCheckout
+                    ? 'Finish paying on the payment page. When you come back, this page checks with the gateway by itself.'
+                    : pick(pay.result?.data, 'message') ?? 'Waiting for the bank to confirm.'}{' '}
+                  You will never be charged twice.
                 </p>
+              )}
+              {processing && openCheckout && (
+                <div className="actions">
+                  <a className="btn primary" href={String(pick(openCheckout, 'checkoutUrl'))}>
+                    Continue to the payment page
+                  </a>
+                </div>
               )}
               {attempts.length > 0 ? (
                 <ol className="ruled log">

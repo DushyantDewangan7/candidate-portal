@@ -48,6 +48,10 @@ export const attempts = pgTable(
     status: text('status').$type<AttemptStatus>().notNull(),
     createdAt: ts('created_at').notNull(),
     resolvedAt: ts('resolved_at'),
+    /** A hosted-checkout gateway's id for this attempt (Dodo: the checkout session id); null for the simulator. */
+    gatewayRef: text('gateway_ref'),
+    /** Where the candidate completes this attempt on a hosted-checkout gateway. */
+    checkoutUrl: text('checkout_url'),
   },
   (t) => [
     index('attempts_order_idx').on(t.orderId),

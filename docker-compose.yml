@@ -48,6 +48,17 @@ x-node: &node
     PG_POOL_MAX: "10"
   stop_grace_period: 5s
 
+# Payment gateway: the simulator by default. Dodo Payments test mode is opt-in from a local .env
+# (never committed): PAYMENT_GATEWAY=dodo and DODO_API_KEY=... (see README).
+x-gateway-env: &gateway-env
+  PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-sim}
+  DODO_API_KEY: ${DODO_API_KEY:-}
+  DODO_BASE_URL: ${DODO_BASE_URL:-https://test.dodopayments.com}
+  DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
+  DODO_CURRENCY: ${DODO_CURRENCY:-INR}
+  DODO_PRODUCT_EXAM_FEE: ${DODO_PRODUCT_EXAM_FEE:-}
+  DODO_PRODUCT_OBJECTION: ${DODO_PRODUCT_OBJECTION:-}
+
 x-health: &health
   interval: 5s
   timeout: 3s
@@ -114,7 +125,7 @@ services:
     <<: *node
     command: ["node", "--import", "tsx", "services/payments/src/main.ts"]
     environment:
-      <<: *node-env
+      <<: [*node-env, *gateway-env]
       SERVICE_NAME: "payments"
       PORT: "4002"
     ports: ["4002:4002"]
@@ -212,7 +223,7 @@ services:
     <<: *node
     command: ["node", "--import", "tsx", "services/payments/src/worker.ts"]
     environment:
-      <<: *node-env
+      <<: [*node-env, *gateway-env]
       SERVICE_NAME: "payments"
     depends_on:
       <<: *infra-ready

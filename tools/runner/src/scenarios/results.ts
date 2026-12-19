@@ -1,6 +1,6 @@
 import { candidateResponses, finalKey, SHIFTS } from '../../../seed/src/world';
 import { loginAs } from '../client';
-import type { Ctx } from '../context';
+import { requireSimGateway, type Ctx } from '../context';
 import { dockerAvailable, startService, stopService } from '../docker';
 import { ensureProvisionalKeys } from '../steps';
 import { ensureAllSheetsUploaded } from './scanning';
@@ -147,6 +147,7 @@ export const s09: Scenario = {
   id: 9,
   title: 'Objections: filed and paid, upheld ones refunded exactly once',
   async run(ctx) {
+    await requireSimGateway(ctx);
     await ensureProvisionalKeys(ctx);
     await ensureAllSheetsUploaded(ctx);
     const k = await keyOf(ctx, 'S2');

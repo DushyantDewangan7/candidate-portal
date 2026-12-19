@@ -1,13 +1,18 @@
 import express, { Router, type Express, type Request } from 'express';
 import { and, asc, count, desc, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { assertSelfOr, clock, hmacHex, HttpError, requireAuth, safeEqual, type Db } from '@ph/platform';
+import { assertSelfOr, clock, createLogger, env, hmacHex, HttpError, requireAuth, safeEqual, type Db } from '@ph/platform';
 import { attempts, feeOrders, gatewayTxns, ledger, refunds } from './schema';
-import { getOrCreateOrder, payOrder, recordCallback, seedPaid } from './core';
+import { getOrCreateOrder, payOrder, reconcileOrder, recordCallback, seedPaid } from './core';
 import { pgwSecret, type GatewayClient } from './gateway';
+import { verifyDodoWebhook } from './dodo';
+import { enqueueReconcile } from './queues';
 import { SWEEP_AFTER_MS } from './jobs';
 
 export const CALLBACK_PATH = '/gateway/callback';
+/** Dodo Payments webhooks (Standard Webhooks signatures). */
+export const DODO_WEBHOOK_PATH = '/gateway/dodo/webhook';
+const log = createLogger('payments.api');
 
 const OrderBody = z
   .object({ purpose: z.enum(['EXAM_FEE', 'OBJECTION']), ref: z.string().trim().max(100).optional() })
@@ -41,7 +46,7 @@ const rawBodyOf = (req: Request): string | undefined => (req as unknown as Recor
 export function withRawCallbackBody(app: Express): Express {
   const outer = express();
   outer.disable('x-powered-by');
-  outer.post(CALLBACK_PATH, express.raw({ type: () => true, limit: '64kb' }), (req, _res, next) => {
+  outer.post([CALLBACK_PATH, DODO_WEBHOOK_PATH], express.raw({ type: () => true, limit: '256kb' }), (req, _res, next) => {
     (req as unknown as Record<symbol, string>)[RAW_BODY] = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     next();
   });
@@ -94,7 +99,74 @@ export function buildApi(db: Db, gw: GatewayClient): Router {
       return;
     }
     if (result.kind === 'failed') throw new HttpError(402, 'payment_failed', 'The payment did not go through. You can try again.', { order: result.order });
+    if (result.checkoutUrl) {
+      res.status(202).json({ status: 'CHECKOUT', message: 'Finish paying on the payment page. You will be brought back here.', checkoutUrl: result.checkoutUrl, order: result.order });
+      return;
+    }
     res.status(202).json({ status: 'PROCESSING', message: 'Waiting for the bank to confirm. Do not pay again; this page will update.', order: result.order });
+  });
+
+  /**
+   * Asks the gateway about this order now (the same settlement as the worker's), e.g. when the
+   * candidate comes back from a hosted checkout page. Never charges anything.
+   */
+  r.post('/orders/:id/refresh', requireAuth('candidate', 'finance', 'ops'), async (req, res) => {
+    const [order] = await db.select().from(feeOrders).where(eq(feeOrders.id, String(req.params.id)));
+    if (!order) throw new HttpError(404, 'not_found', 'No such order');
+    assertSelfOr(req.user, order.candidateId, ['finance', 'ops']);
+    if (order.status === 'PENDING') {
+      try {
+        await reconcileOrder(db, gw, order.id);
+      } catch (err) {
+        log.warn({ orderId: order.id, err: (err as Error).message }, 'refresh could not reach the gateway; the worker will retry');
+      }
+    }
+    const [now] = await db.select().from(feeOrders).where(eq(feeOrders.id, order.id));
+    res.json(now);
+  });
+
+  /** Which gateway this deployment uses (the scenario runner needs the simulator). */
+  r.get('/gateway', (_req, res) => {
+    res.json({ gateway: gw.name });
+  });
+
+  /**
+   * Dodo Payments webhook. Verified with the endpoint's signing secret; like the simulator's
+   * callback it is only a hint: the order is settled by asking Dodo, so a forged, late or repeated
+   * delivery cannot mark anything paid. Unknown or unrelated events get 200 so Dodo stops retrying.
+   */
+  r.post(DODO_WEBHOOK_PATH, async (req, res) => {
+    const raw = rawBodyOf(req);
+    if (raw === undefined) throw new Error('webhook route reached without withRawCallbackBody');
+    const secret = env('DODO_WEBHOOK_SECRET', '');
+    if (!secret) throw new HttpError(503, 'not_configured', 'DODO_WEBHOOK_SECRET is not set');
+    const ok = verifyDodoWebhook(secret, { id: req.header('webhook-id'), timestamp: req.header('webhook-timestamp'), signature: req.header('webhook-signature') }, raw);
+    if (!ok) throw new HttpError(401, 'bad_signature', 'Signature does not match');
+    let event: any;
+    try {
+      event = JSON.parse(raw);
+    } catch {
+      throw new HttpError(400, 'invalid_json', 'Body is not valid JSON');
+    }
+    const data = event?.data ?? {};
+    const meta = data.metadata ?? {};
+    const attemptId = typeof meta.attemptId === 'string' ? meta.attemptId : undefined;
+    const orderId = typeof meta.orderId === 'string' ? meta.orderId : undefined;
+    if (!String(event?.type ?? '').startsWith('payment.') || !attemptId || !orderId || !data.payment_id) {
+      res.json({ ok: true, outcome: 'ignored' });
+      return;
+    }
+    if (event.type === 'payment.succeeded') {
+      const outcome = await recordCallback(
+        db,
+        { attemptId, orderId, gatewayTxnId: String(data.payment_id), status: 'SUCCESS', amountPaise: Number(data.total_amount ?? 0) },
+        event,
+      );
+      res.json({ ok: true, outcome });
+      return;
+    }
+    await enqueueReconcile(orderId, { jobId: `dodo-${req.header('webhook-id')}` }).catch(() => {});
+    res.json({ ok: true, outcome: 'reconcile' });
   });
 
   /** Gateway callback: no login, but the HMAC of the raw body must match. A hint, not a verdict. */

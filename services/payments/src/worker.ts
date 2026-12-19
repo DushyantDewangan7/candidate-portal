@@ -4,7 +4,7 @@ import {
   clock, closeQueues, createDb, createLogger, intEnv, migrateDb, onShutdown, setProducer, setTraceService, startWorker,
 } from '@ph/platform';
 import * as schema from './schema';
-import { gatewayClient } from './gateway';
+import { gatewayFromEnv } from './gateways';
 import { processJob } from './jobs';
 import { JOB, paymentsQueue } from './queues';
 
@@ -23,7 +23,7 @@ const database = createDb(SERVICE, schema);
 await migrateDb(database, SERVICE, fileURLToPath(new URL('../drizzle', import.meta.url)));
 clock.start();
 
-const gw = gatewayClient();
+const gw = gatewayFromEnv();
 const worker = startWorker(queues.paymentsReconcile, (job) => processJob(database.db, gw, job), {
   concurrency: intEnv('PAYMENTS_WORKER_CONCURRENCY', 4),
   component: 'payments-worker',

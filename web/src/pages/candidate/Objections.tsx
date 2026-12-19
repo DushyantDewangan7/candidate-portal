@@ -4,11 +4,15 @@ import { useAction, type Loaded } from '../../hooks';
 import { arr, pick, rupees } from '../../fmt';
 import { OBJECTION_FEE, QUESTIONS } from '../../reference';
 import { Field, PageHead, Panel, Problem, Section, Stamp, StatusStamp } from '../../ui';
-import { orderId, orderStatus, useObjections, useOrders } from './shared';
+import { goToCheckout, orderId, orderStatus, useObjections, useOrders, useReturnFromCheckout } from './shared';
 
 export function CandidateObjections() {
   const { orders, list, pending } = useOrders();
   const objections = useObjections(pending);
+  useReturnFromCheckout(() => {
+    orders.reload();
+    objections.reload();
+  });
   return (
     <main id="main" className="page">
       <PageHead title="Objections" meta={`Challenge a question on the provisional answer key. The fee is ${rupees(null, OBJECTION_FEE)} per question, refunded if the experts uphold it.`} />
@@ -26,6 +30,7 @@ function ObjectionsSection({ objections, orders, reloadOrders }: { objections: L
   const payFor = async (objectionId: string) => {
     const o = await api('payments', '/orders', { body: { purpose: 'OBJECTION', ref: objectionId } });
     const r = await apiResponse('payments', `/orders/${encodeURIComponent(orderId(o))}/pay`, { method: 'POST', body: {} });
+    if (goToCheckout(r)) return r.status;
     reloadOrders();
     objections.reload();
     return r.status;

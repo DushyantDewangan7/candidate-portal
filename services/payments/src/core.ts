@@ -32,7 +32,8 @@ export async function getOrCreateOrder(db: Db, candidateId: string, purpose: Pur
   return { order, created: false };
 }
 
-export type PayResult = { kind: 'paid' | 'processing' | 'failed'; order: Order };
+/** `checkoutUrl`: on a hosted-checkout gateway, where the candidate finishes paying this attempt. */
+export type PayResult = { kind: 'paid' | 'processing' | 'failed'; order: Order; checkoutUrl?: string | null };
 
 const kindOf = (s: OrderStatus): PayResult['kind'] => (s === 'PAID' ? 'paid' : s === 'FAILED' ? 'failed' : 'processing');
 
@@ -49,8 +50,11 @@ export async function payOrder(db: Db, gw: GatewayClient, orderId: string, candi
       if (!o) throw new HttpError(404, 'not_found', 'No such order');
       if (o.candidateId !== candidateId) throw new HttpError(403, 'forbidden', 'This order belongs to someone else');
       if (o.status === 'PAID') return { kind: 'paid' as const, order: o };
-      const open = await tx.select({ id: attempts.id }).from(attempts).where(and(eq(attempts.orderId, orderId), eq(attempts.status, 'PENDING')));
-      if (open.length) return { kind: 'in-flight' as const, order: o };
+      const open = await tx
+        .select({ id: attempts.id, checkoutUrl: attempts.checkoutUrl })
+        .from(attempts)
+        .where(and(eq(attempts.orderId, orderId), eq(attempts.status, 'PENDING')));
+      if (open.length) return { kind: 'in-flight' as const, order: o, checkoutUrl: open[0].checkoutUrl };
       const attemptId = randomUUID();
       await tx.insert(attempts).values({ id: attemptId, orderId, status: 'PENDING', createdAt: clock.nowIso() });
       const [updated]: Order[] = await tx.update(feeOrders).set({ status: 'PENDING' }).where(eq(feeOrders.id, orderId)).returning();
@@ -59,13 +63,31 @@ export async function payOrder(db: Db, gw: GatewayClient, orderId: string, candi
 
     if (step.kind === 'paid') return { kind: 'paid', order: step.order };
     if (step.kind === 'in-flight') {
-      if (round > 0) return { kind: 'processing', order: step.order };
+      // Hosted checkout: the open attempt is the candidate's page to finish paying on, not a
+      // reason to open another.
+      if (round > 0) return { kind: 'processing', order: step.order, checkoutUrl: step.checkoutUrl };
       await reconcileQuietly(db, gw, orderId);
       continue;
     }
 
     try {
-      await gw.charge({ attemptId: step.attemptId, orderId, amountPaise: step.order.amountPaise });
+      const answer = await gw.charge({
+        attemptId: step.attemptId, orderId, amountPaise: step.order.amountPaise, purpose: step.order.purpose, candidateId: step.order.candidateId,
+      });
+      if (answer.gatewayRef || answer.checkoutUrl) {
+        await db.update(attempts).set({ gatewayRef: answer.gatewayRef ?? null, checkoutUrl: answer.checkoutUrl ?? null }).where(eq(attempts.id, step.attemptId));
+      }
+      if (answer.checkoutUrl) {
+        // Nothing is charged until the candidate pays on the gateway's page; the sweep and the
+        // candidate's return to the fee page ask the gateway, and its webhook (if any) hints.
+        await enqueueReconcile(orderId, { delayMs: 60_000 }).catch(() => {});
+        return { kind: 'processing', order: step.order, checkoutUrl: answer.checkoutUrl };
+      }
+      if (gw.name === 'dodo' && answer.status === 'FAILED') {
+        // Dodo refused to open a checkout session: no page exists, so nothing can be charged on
+        // this attempt. (The simulator's FAILED is only a hint; its status query decides.)
+        await db.update(attempts).set({ status: 'FAILED', resolvedAt: clock.nowIso() }).where(and(eq(attempts.id, step.attemptId), eq(attempts.status, 'PENDING')));
+      }
     } catch (err) {
       // No answer is not a "no": the gateway may have charged. Leave the order PENDING and let the
       // status query decide.
@@ -166,7 +188,7 @@ export async function reconcileOrder(db: Db, gw: GatewayClient, orderId: string)
   const answers: { attempt: Attempt; answer: StatusAnswer }[] = [];
   for (const attempt of atts) {
     if (attempt.status !== 'PENDING' && !hinted.has(attempt.id)) continue;
-    answers.push({ attempt, answer: await gw.status(attempt.id) });
+    answers.push({ attempt, answer: await gw.status(attempt.id, attempt.gatewayRef) });
   }
 
   const newRefunds: string[] = [];
@@ -336,8 +358,14 @@ export async function processRefund(db: Db, gw: GatewayClient, refundId: string)
   const [rf] = await db.select().from(refunds).where(eq(refunds.id, refundId));
   if (!rf) return 'missing';
   if (rf.status === 'DONE') return 'already';
+  const [charge] = await db.select({ txn: ledger.gatewayTxnId }).from(ledger).where(and(eq(ledger.orderId, rf.orderId), eq(ledger.kind, 'CHARGE')));
   const answer = await gw.refund(
-    { orderId: rf.orderId, amountPaise: rf.amountPaise, ...(rf.capturedTxnId ? { gatewayTxnId: rf.capturedTxnId } : {}) },
+    {
+      orderId: rf.orderId,
+      amountPaise: rf.amountPaise,
+      ...(rf.capturedTxnId ? { gatewayTxnId: rf.capturedTxnId } : {}),
+      ...(charge?.txn ? { chargeTxnId: charge.txn } : {}),
+    },
     rf.idempotencyKey,
   );
   // Fault switch `crashAfter` on payments-worker kills the process exactly here, between the

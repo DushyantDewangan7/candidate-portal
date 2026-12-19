@@ -13,10 +13,11 @@ import { fakeEvent, setupServiceTest } from '@ph/platform/src/testing';
 import * as schema from '../src/schema';
 import { buildApi, withRawCallbackBody } from '../src/api';
 import { handlers } from '../src/handlers';
-import { gatewayClient, type GatewayConfig } from '../src/gateway';
+import { gatewayClient, type GatewayClient, type GatewayConfig } from '../src/gateway';
 import { processRefund, reconcileOrder } from '../src/core';
 import { findDueWork, processJob, sweep } from '../src/jobs';
 import { checkInvariants } from '../src/invariants';
+import { createHmac } from 'node:crypto';
 import { COMPONENT as SIM, createGatewaySimulator, type GatewaySimulator } from '../../../simulators/payment-gateway/src/simulator';
 
 let t: Awaited<ReturnType<typeof setupServiceTest>>;
@@ -340,6 +341,77 @@ describe('payments', () => {
     expect(second.body).toEqual({ created: 1, existing: 3 });
     expect(await n(sql`select count(*) as n from ledger where kind = 'CHARGE'`)).toBe(4);
     expect(await n(sql`select count(*) as n from outbox where type = 'FeePaid'`)).toBe(4);
+    expect(await failedInvariants()).toEqual([]);
+  });
+
+  it('hosted checkout (Dodo test mode): one session per attempt, settled by the status query, charged once', async () => {
+    // A gateway shaped like Dodo: charge only opens a page; money moves when the candidate pays there.
+    const paidSessions = new Set<string>();
+    let sessions = 0;
+    const hosted: GatewayClient = {
+      name: 'dodo',
+      callbackUrl: '',
+      async charge(r) {
+        sessions++;
+        return { attemptId: r.attemptId, status: 'PENDING', gatewayRef: `cks_${r.attemptId}`, checkoutUrl: `https://checkout.example/cks_${r.attemptId}` };
+      },
+      async status(_id, ref) {
+        if (!ref) return { status: 'UNKNOWN', captures: [] };
+        return paidSessions.has(ref)
+          ? { status: 'SUCCESS', gatewayTxnId: `pay_${ref}`, captures: [{ gatewayTxnId: `pay_${ref}`, amountPaise: 50_000 }] }
+          : { status: 'PENDING', captures: [] };
+      },
+      async refund() {
+        throw new Error('no refund expected');
+      },
+    };
+    const logger = createLogger('payments-hosted-test');
+    const app = createApp('payments', logger);
+    app.use(buildApi(t.db, hosted));
+    finishApp(app, logger);
+    const hostedRoot = withRawCallbackBody(app);
+    const order = await newOrder('C77');
+    const press = () => request(hostedRoot).post(`/orders/${order.id}/pay`).set('authorization', auth('C77'));
+    const refresh = () => request(hostedRoot).post(`/orders/${order.id}/refresh`).set('authorization', auth('C77')).send({});
+
+    const first = await press();
+    expect(first.status).toBe(202);
+    expect(first.body.status).toBe('CHECKOUT');
+    // Pressing again while the page is open sends the candidate back to the same page.
+    const second = await press();
+    expect(second.body.checkoutUrl).toBe(first.body.checkoutUrl);
+    expect(sessions).toBe(1);
+    expect((await refresh()).body.status).toBe('PENDING');
+
+    const [att] = await t.db.select().from(schema.attempts).where(eq(schema.attempts.orderId, order.id));
+    paidSessions.add(att.gatewayRef!);
+    expect((await refresh()).body.status).toBe('PAID');
+    expect((await refresh()).body.status).toBe('PAID');
+    expect((await press()).body.status).toBe('PAID');
+    expect(sessions).toBe(1);
+    expect(await ledgerCount(order.id, 'CHARGE')).toBe(1);
+    expect(await eventCount('FeePaid', 'orderId', order.id)).toBe(1);
+    expect(await netExamFee('C77')).toBe(50_000);
+
+    // The webhook is signed (Standard Webhooks) and only a hint: a forged one is refused, a real
+    // one for an already-settled payment changes nothing.
+    const key = Buffer.from('webhook-test-secret');
+    process.env.DODO_WEBHOOK_SECRET = `whsec_${key.toString('base64')}`;
+    try {
+      const raw = JSON.stringify({ type: 'payment.succeeded', data: { payment_id: `pay_${att.gatewayRef}`, total_amount: 50_000, metadata: { attemptId: att.id, orderId: order.id } } });
+      const ts = String(Math.floor(Date.now() / 1000));
+      const sig = `v1,${createHmac('sha256', key).update(`wh_1.${ts}.${raw}`).digest('base64')}`;
+      const hook = (signature: string) =>
+        request(hostedRoot).post('/gateway/dodo/webhook').set('content-type', 'application/json')
+          .set('webhook-id', 'wh_1').set('webhook-timestamp', ts).set('webhook-signature', signature).send(raw);
+      expect((await hook('v1,Zm9yZ2Vk')).status).toBe(401);
+      const ok = await hook(sig);
+      expect(ok.status).toBe(200);
+      expect(ok.body.outcome).toBe('duplicate');
+    } finally {
+      delete process.env.DODO_WEBHOOK_SECRET;
+    }
+    expect(await ledgerCount(order.id, 'CHARGE')).toBe(1);
     expect(await failedInvariants()).toEqual([]);
   });
 

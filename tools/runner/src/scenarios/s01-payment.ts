@@ -1,4 +1,5 @@
 import { Api } from '../client';
+import { requireSimGateway } from '../context';
 import type { Scenario } from './index';
 
 const PHOTO = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>').toString('base64');
@@ -12,6 +13,7 @@ export const s01: Scenario = {
   id: 1,
   title: 'Fee: gateway times out, success callback arrives twice (one an hour late)',
   async run(ctx) {
+    await requireSimGateway(ctx);
     const username = `s1-${ctx.seed}-${Date.now().toString(36)}`;
     const reg = await new Api().post<{ token: string; candidateId: string }>('registration', '/auth/register', { username, password: 'demo123' });
     const me = new Api(reg.token);

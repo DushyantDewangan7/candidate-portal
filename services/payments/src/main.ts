@@ -8,7 +8,7 @@ import * as schema from './schema';
 import { buildApi, withRawCallbackBody } from './api';
 import { handlers } from './handlers';
 import { checkInvariants } from './invariants';
-import { gatewayClient } from './gateway';
+import { gatewayFromEnv } from './gateways';
 
 /** API + outbox relay + event consumer. Reconcile, refunds and the sweep run in worker.ts. */
 const SERVICE = 'payments' as const;
@@ -23,7 +23,7 @@ clock.start();
 const app = createApp(SERVICE, logger);
 app.use(feedRouter(database.db, SERVICE));
 app.use(invariantsRouter(() => checkInvariants(database.db)));
-app.use(buildApi(database.db, gatewayClient()));
+app.use(buildApi(database.db, gatewayFromEnv()));
 finishApp(app, logger);
 
 const server = await startHttp(withRawCallbackBody(app), intEnv('PORT', portOf[SERVICE]), logger);

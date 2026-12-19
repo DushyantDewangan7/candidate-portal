@@ -3,6 +3,17 @@ import { Api, loginAs } from './client';
 
 export class ScenarioFailure extends Error {}
 
+/**
+ * The payment scenarios inject faults into the payment-gateway simulator, so they need payments to
+ * be using it (PAYMENT_GATEWAY=sim, the default), not Dodo Payments test mode.
+ */
+export async function requireSimGateway(ctx: Ctx): Promise<void> {
+  const { gateway } = await ctx.ops.get<{ gateway: string }>('payments', '/gateway');
+  if (gateway !== 'sim') {
+    throw new ScenarioFailure(`payments is using the "${gateway}" gateway; this scenario needs the simulator. Set PAYMENT_GATEWAY=sim in .env and run: docker compose up -d payments payments-worker`);
+  }
+}
+
 export interface Ctx {
   seed: number;
   rng: () => number;

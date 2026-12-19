@@ -93,6 +93,46 @@ export function useMessages() {
 }
 
 /** Your payment orders; checks every 4 s while an attempt is out, else every 30 s. */
+/**
+ * Hosted checkout (Dodo Payments test mode): the pay call answers 202 CHECKOUT with the gateway's
+ * page. Sends the candidate there; returns false when there is nothing to open (the simulator).
+ */
+export function goToCheckout(r: { status: number; data: any }): boolean {
+  const url = pick(r.data, 'checkoutUrl');
+  if (r.status === 202 && pick(r.data, 'status') === 'CHECKOUT' && typeof url === 'string' && /^https:\/\//.test(url)) {
+    window.location.assign(url);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Back from the gateway's page (?order=<id>): ask payments to check that order with the gateway
+ * now, a few times while the gateway catches up, then tidy the address bar. The redirect's own
+ * query string is never trusted: only the gateway's answer to payments settles the order.
+ */
+export function useReturnFromCheckout(reload: () => void) {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('order');
+    if (!id) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    let stopped = false;
+    (async () => {
+      for (const wait of [0, 2500, 6000, 12000]) {
+        await new Promise((r) => setTimeout(r, wait));
+        if (stopped) return;
+        const o = await api('payments', `/orders/${encodeURIComponent(id)}/refresh`, { body: {} }).catch(() => null);
+        reload();
+        if (o && orderStatus(o) !== 'PENDING') return;
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function useOrders() {
   const [fast, setFast] = useState(false);
   const orders = usePoll(() => api('payments', '/orders/me'), fast ? 4000 : 30000);
