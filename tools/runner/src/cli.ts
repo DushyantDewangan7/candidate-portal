@@ -18,7 +18,8 @@ async function main() {
   const args = process.argv.slice(2);
   const seedIdx = args.indexOf('--seed');
   const seed = seedIdx >= 0 ? Number(args[seedIdx + 1]) : 42;
-  const [cmd, which] = args.filter((a, i) => !a.startsWith('--') && i !== seedIdx + 1);
+  // Drop flags and the value after --seed (only when --seed was given: otherwise index 0 is the command).
+  const [cmd, which] = args.filter((a, i) => !a.startsWith('--') && (seedIdx < 0 || i !== seedIdx + 1));
 
   if (!cmd || cmd === '--help' || cmd === 'help') {
     console.log(HELP);
