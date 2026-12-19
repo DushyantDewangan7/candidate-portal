@@ -11,7 +11,6 @@ const servicePorts: Record<string, number> = {
   scanning: 4005,
   scoring: 4006,
   notifications: 4007,
-  'public-query': 4008,
   ops: 4009,
 };
 
@@ -24,6 +23,9 @@ for (const [name, port] of Object.entries(servicePorts)) {
     rewrite: (path) => path.slice(prefix.length) || '/',
   };
 }
+
+// public-query has no host port (it scales behind nginx), so the dev server reaches it through the gateway.
+proxy['/api/public-query/'] = { target: 'http://localhost:8080', changeOrigin: true };
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),

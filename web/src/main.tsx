@@ -8,60 +8,135 @@ import { LoginPage } from './pages/Login';
 import { PublicResultsPage } from './pages/PublicResults';
 import { VerifyPage } from './pages/Verify';
 import { CandidateOverview } from './pages/candidate/Overview';
+import { CandidateApplication } from './pages/candidate/Application';
+import { CandidateFee } from './pages/candidate/Fee';
+import { CandidateAdmitCard } from './pages/candidate/AdmitCard';
+import { CandidateObjections } from './pages/candidate/Objections';
 import { CandidateResult } from './pages/candidate/Result';
-import { ControllerPage } from './pages/staff/Controller';
-import { ExpertPage } from './pages/staff/Expert';
+import { CandidateMessages } from './pages/candidate/Messages';
+import {
+  ControllerAdmitCards,
+  ControllerAllocation,
+  ControllerCentres,
+  ControllerNormalisation,
+  ControllerOverview,
+  ControllerPublication,
+  ControllerRevisions,
+  ControllerVacancies,
+} from './pages/staff/Controller';
+import { ExpertKey, ExpertLayout, ExpertObjections, ExpertVersions } from './pages/staff/Expert';
 import { ReviewPage } from './pages/staff/Review';
-import { FinancePage } from './pages/staff/Finance';
+import { FinanceLedger, FinanceOrders } from './pages/staff/Finance';
 import { DepartmentPage } from './pages/staff/Department';
 import { HelpdeskPage } from './pages/staff/Helpdesk';
-import { OpsPage } from './pages/staff/Ops';
-import { InvigilatorPage } from './pages/staff/Invigilator';
+import { OpsAlerts, OpsClock, OpsDeadLetters, OpsFaults, OpsInvariants, OpsOverview, OpsQueues, OpsTrace } from './pages/staff/Ops';
+import { InvigilatorAttendance, InvigilatorCheck } from './pages/staff/Invigilator';
 import { HubPage } from './pages/staff/Hub';
 
-/** Staff consoles and the roles that may open each (the services enforce the same on every call). */
-const staffPages: Array<{ path: string; label: string; icon: IconName; roles: Role[]; element: ReactNode; sections?: Array<[string, string]> }> = [
+/** One page of a console. `path: ''` is the console's own address (its first page). */
+interface SubPage {
+  path: string;
+  label: string;
+  icon?: IconName;
+  element: ReactNode;
+}
+
+/**
+ * Staff consoles and the roles that may open each (the services enforce the same on every call).
+ * A console with `pages` gets one route per page and lists them in the sidebar; `layout` wraps them.
+ */
+interface Console {
+  path: string;
+  label: string;
+  icon: IconName;
+  roles: Role[];
+  element?: ReactNode;
+  layout?: ReactNode;
+  pages?: SubPage[];
+}
+
+const staffPages: Console[] = [
   {
     path: 'controller',
     label: 'Controller',
     icon: 'grid',
     roles: ['controller', 'ops'],
-    element: <ControllerPage />,
-    sections: [
-      ['overview', 'Overview'],
-      ['alloc', 'Allocation'],
-      ['cancel', 'Centres and seats'],
-      ['cards', 'Admit cards'],
-      ['publish', 'Publication'],
-      ['norm', 'Normalisation'],
-      ['vacancies', 'Vacancies'],
-      ['revisions', 'Revisions'],
+    pages: [
+      { path: '', label: 'Overview', icon: 'home', element: <ControllerOverview /> },
+      { path: 'allocation', label: 'Allocation', icon: 'seat', element: <ControllerAllocation /> },
+      { path: 'centres', label: 'Centres', icon: 'landmark', element: <ControllerCentres /> },
+      { path: 'admit-cards', label: 'Admit cards', icon: 'card', element: <ControllerAdmitCards /> },
+      { path: 'publication', label: 'Publication', icon: 'send', element: <ControllerPublication /> },
+      { path: 'normalisation', label: 'Normalisation', icon: 'sliders', element: <ControllerNormalisation /> },
+      { path: 'vacancies', label: 'Vacancies', icon: 'users', element: <ControllerVacancies /> },
+      { path: 'revisions', label: 'Revisions', icon: 'list', element: <ControllerRevisions /> },
     ],
   },
-  { path: 'expert', label: 'Answer keys', icon: 'key', roles: ['expert', 'controller', 'ops'], element: <ExpertPage />, sections: [['key', 'Current key'], ['objections', 'Objections'], ['versions', 'Key versions']] },
+  {
+    path: 'expert',
+    label: 'Answer keys',
+    icon: 'key',
+    roles: ['expert', 'controller', 'ops'],
+    layout: <ExpertLayout />,
+    pages: [
+      { path: '', label: 'Current key', icon: 'key', element: <ExpertKey /> },
+      { path: 'objections', label: 'Objections', icon: 'flag', element: <ExpertObjections /> },
+      { path: 'versions', label: 'Key versions', icon: 'list', element: <ExpertVersions /> },
+    ],
+  },
   { path: 'review', label: 'Sheet review', icon: 'scan', roles: ['controller', 'ops'], element: <ReviewPage /> },
   { path: 'hub', label: 'Hub batches', icon: 'upload', roles: ['hub', 'controller', 'ops'], element: <HubPage /> },
-  { path: 'finance', label: 'Finance', icon: 'rupee', roles: ['finance', 'ops'], element: <FinancePage />, sections: [['ledger', 'Ledger'], ['orders', 'Orders']] },
+  {
+    path: 'finance',
+    label: 'Finance',
+    icon: 'rupee',
+    roles: ['finance', 'ops'],
+    pages: [
+      { path: '', label: 'Ledger', icon: 'book', element: <FinanceLedger /> },
+      { path: 'orders', label: 'Orders', icon: 'list', element: <FinanceOrders /> },
+    ],
+  },
   { path: 'department', label: 'Department', icon: 'landmark', roles: ['department'], element: <DepartmentPage /> },
   { path: 'helpdesk', label: 'Helpdesk', icon: 'headset', roles: ['helpdesk', 'controller', 'ops'], element: <HelpdeskPage /> },
-  { path: 'invigilator', label: 'Invigilator', icon: 'shield', roles: ['invigilator', 'controller', 'ops'], element: <InvigilatorPage />, sections: [['check', 'Check a card'], ['attendance', 'Attendance']] },
+  {
+    path: 'invigilator',
+    label: 'Invigilator',
+    icon: 'shield',
+    roles: ['invigilator', 'controller', 'ops'],
+    pages: [
+      { path: '', label: 'Check a card', icon: 'scan', element: <InvigilatorCheck /> },
+      { path: 'attendance', label: 'Attendance', icon: 'users', element: <InvigilatorAttendance /> },
+    ],
+  },
   {
     path: 'ops',
     label: 'Operations',
     icon: 'activity',
     roles: ['ops', 'controller'],
-    element: <OpsPage />,
-    sections: [
-      ['clock', 'System clock'],
-      ['alerts', 'Alerts'],
-      ['invariants', 'Invariants'],
-      ['queues', 'Queues'],
-      ['dead-letters', 'Dead letters'],
-      ['faults', 'Fault switches'],
-      ['trace', 'Trace'],
+    pages: [
+      { path: '', label: 'Overview', icon: 'home', element: <OpsOverview /> },
+      { path: 'clock', label: 'Clock', icon: 'clock', element: <OpsClock /> },
+      { path: 'queues', label: 'Queues', icon: 'layers', element: <OpsQueues /> },
+      { path: 'dead-letters', label: 'Dead letters', icon: 'mail', element: <OpsDeadLetters /> },
+      { path: 'faults', label: 'Fault switches', icon: 'toggle', element: <OpsFaults /> },
+      { path: 'invariants', label: 'Invariants', icon: 'shield', element: <OpsInvariants /> },
+      { path: 'trace', label: 'Trace', icon: 'route', element: <OpsTrace /> },
+      { path: 'alerts', label: 'Alerts', icon: 'alert', element: <OpsAlerts /> },
     ],
   },
 ];
+
+const candidatePages: SubPage[] = [
+  { path: '', label: 'Overview', icon: 'home', element: <CandidateOverview /> },
+  { path: 'application', label: 'Application', icon: 'file', element: <CandidateApplication /> },
+  { path: 'fee', label: 'Exam fee', icon: 'rupee', element: <CandidateFee /> },
+  { path: 'admit-card', label: 'Admit card', icon: 'card', element: <CandidateAdmitCard /> },
+  { path: 'objections', label: 'Objections', icon: 'flag', element: <CandidateObjections /> },
+  { path: 'result', label: 'Result', icon: 'award', element: <CandidateResult /> },
+  { path: 'messages', label: 'Messages', icon: 'bell', element: <CandidateMessages /> },
+];
+
+const join = (base: string, path: string) => (path ? `${base}/${path}` : base);
 
 function Home() {
   const session = useSession();
@@ -92,23 +167,11 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
   return <>{children}</>;
 }
 
-const candidateNav: NavGroup[] = [
-  {
-    items: [
-      { to: '/candidate', label: 'Overview', icon: 'home', end: true },
-      { to: '/candidate#application', label: 'Application', icon: 'file', end: true },
-      { to: '/candidate#fee', label: 'Exam fee', icon: 'rupee', end: true },
-      { to: '/candidate#card', label: 'Admit card', icon: 'card', end: true },
-      { to: '/candidate#objections', label: 'Objections', icon: 'flag', end: true },
-      { to: '/candidate/result', label: 'Result', icon: 'award' },
-      { to: '/candidate#messages', label: 'Messages', icon: 'bell', end: true },
-    ],
-  },
-];
+const candidateNav: NavGroup[] = [{ items: candidatePages.map((p) => ({ to: join('/candidate', p.path), label: p.label, icon: p.icon, end: p.path === '' })) }];
 
 function CandidateLayout() {
   return (
-    <Shell nav={<SideNav label="Candidate sections" groups={candidateNav} context={{ title: 'Written Exam 2026', sub: 'Candidate portal' }} />}>
+    <Shell nav={<SideNav label="Candidate pages" groups={candidateNav} context={{ title: 'Written Exam 2026', sub: 'Candidate portal' }} />}>
       <Boundary>
         <Outlet />
       </Boundary>
@@ -121,10 +184,12 @@ function StaffLayout() {
   const { pathname } = useLocation();
   const role = session?.role;
   const mine = staffPages.filter((p) => role && p.roles.includes(role));
-  const here = staffPages.find((p) => pathname === `/staff/${p.path}`);
+  const here = mine.find((p) => pathname === `/staff/${p.path}` || pathname.startsWith(`/staff/${p.path}/`));
   const groups: NavGroup[] = [
     { label: 'Consoles', items: mine.map((p) => ({ to: `/staff/${p.path}`, label: p.label, icon: p.icon })) },
-    ...(here?.sections && mine.includes(here) ? [{ label: 'On this page', sub: true, items: here.sections.map(([id, label]) => ({ to: `/staff/${here.path}#${id}`, label })) }] : []),
+    ...(here?.pages
+      ? [{ label: here.label, sub: true, items: here.pages.map((s) => ({ to: join(`/staff/${here.path}`, s.path), label: s.label, icon: s.icon, end: s.path === '' })) }]
+      : []),
   ];
   return (
     <Shell nav={session ? <SideNav label="Staff consoles" groups={groups} context={{ title: role === 'ops' ? 'Operations' : 'Staff console', sub: 'Written Exam 2026' }} /> : undefined}>
@@ -135,25 +200,45 @@ function StaffLayout() {
   );
 }
 
+/** "Page not found" card, with a way back. */
+function NotFoundCard({ back, backLabel }: { back: string; backLabel: string }) {
+  return (
+    <main className="page narrow" id="main">
+      <div className="card">
+        <h1>Page not found</h1>
+        <p className="muted">The address may be mistyped, or the page has moved.</p>
+        <div className="actions">
+          <Link className="btn primary" to={back}>
+            {backLabel}
+          </Link>
+          <Link className="btn" to="/results">
+            Look up a result
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** Unknown address inside a console or the candidate area: keeps the sidebar. */
+function NotFoundHere() {
+  const session = useSession();
+  return <NotFoundCard back={session ? homeFor(session.role) : '/'} backLabel="Back to your overview" />;
+}
+
 function NotFound() {
   return (
     <Shell>
-      <main className="page narrow" id="main">
-        <div className="card">
-          <h1>No such page</h1>
-          <p className="muted">The address may be mistyped, or the page has moved.</p>
-          <div className="actions">
-            <Link className="btn primary" to="/">
-              Go to the start
-            </Link>
-            <Link className="btn" to="/results">
-              Look up a result
-            </Link>
-          </div>
-        </div>
-      </main>
+      <NotFoundCard back="/" backLabel="Go to the start" />
     </Shell>
   );
+}
+
+function subRoutes(pages: SubPage[]) {
+  return [
+    ...pages.map((s) => (s.path === '' ? <Route key="index" index element={s.element} /> : <Route key={s.path} path={s.path} element={s.element} />)),
+    <Route key="*" path="*" element={<NotFoundHere />} />,
+  ];
 }
 
 function App() {
@@ -172,14 +257,20 @@ function App() {
             </RequireRole>
           }
         >
-          <Route index element={<CandidateOverview />} />
-          <Route path="result" element={<CandidateResult />} />
+          {subRoutes(candidatePages)}
         </Route>
         <Route path="/staff" element={<StaffLayout />}>
           <Route index element={<Home />} />
-          {staffPages.map((p) => (
-            <Route key={p.path} path={p.path} element={<RequireRole roles={p.roles}>{p.element}</RequireRole>} />
-          ))}
+          {staffPages.map((p) =>
+            p.pages ? (
+              <Route key={p.path} path={p.path} element={<RequireRole roles={p.roles}>{p.layout ?? <Outlet />}</RequireRole>}>
+                {subRoutes(p.pages)}
+              </Route>
+            ) : (
+              <Route key={p.path} path={p.path} element={<RequireRole roles={p.roles}>{p.element}</RequireRole>} />
+            ),
+          )}
+          <Route path="*" element={<NotFoundHere />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>

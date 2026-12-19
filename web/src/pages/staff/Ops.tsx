@@ -1,8 +1,178 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, lastFailedTraceId } from '../../api';
-import { useAction, usePoll, useTick } from '../../hooks';
+import { useAction, usePoll, useTick, type Loaded } from '../../hooks';
 import { arr, clockTime, dateOnly, dateTime, duration, humanize, num, pick, toLocalInput } from '../../fmt';
-import { Field, Icon, Panel, Problem, Section, Stamp, Table, Updated, type Tone } from '../../ui';
+import { Field, Icon, PageHead, Panel, Problem, Section, Stamp, StatusBoard, SummaryCard, Table, Updated, type BoardRow, type Tone } from '../../ui';
+
+const base = '/staff/ops';
+
+function Page({ title, meta, children }: { title: string; meta: string; children: ReactNode }) {
+  return (
+    <main id="main" className="page">
+      <PageHead title={title} meta={meta} />
+      {children}
+    </main>
+  );
+}
+
+/** What the shared clock reads now (ticking locally between polls), and a line on its state. */
+function clockReading(clock: Loaded<any>) {
+  const c: any = clock.data;
+  const frozen = c?.frozenAt != null;
+  const nowMs = c ? (frozen ? Number(c.frozenAt) : new Date(c.now).getTime() + (Date.now() - (clock.at ?? Date.now()))) : null;
+  const offset = Number(c?.offsetMs ?? 0);
+  const state = !c ? '' : frozen ? `Frozen. Every service sees this exact instant.` : Math.abs(offset) < 2000 ? 'Running on real time.' : `Running, ${duration(offset)} ${offset > 0 ? 'ahead of' : 'behind'} real time.`;
+  const stamp = c ? (frozen ? <Stamp tone="warn">Frozen</Stamp> : Math.abs(offset) < 2000 ? <Stamp tone="ok">Real time</Stamp> : <Stamp tone="info">Shifted</Stamp>) : undefined;
+  return { c, frozen, nowMs, state, stamp };
+}
+
+/** Every invariant result, flattened across services. */
+function invariantResults(d: any) {
+  const services: any[] = arr(d, 'services');
+  const all = services.flatMap((s) => arr(s, 'results').map((r: any) => ({ ...r, service: s.service, unreachable: s.unreachable })));
+  return { all, failing: all.filter((r) => r.ok === false) };
+}
+
+/* ---------- overview: clock, and one line per area ---------- */
+
+export function OpsOverview() {
+  const clock = usePoll(() => api('ops', '/clock', { token: null }), 5000);
+  useTick(1000);
+  const inv = usePoll(() => api('ops', '/invariants'), 15000);
+  const alerts = usePoll(() => api('ops', '/alerts'), 10000);
+  const queues = usePoll(() => api('ops', '/queues'), 10000);
+  const faults = usePoll(() => api('ops', '/faults'), 15000);
+  const { nowMs, state, stamp } = clockReading(clock);
+  const { all, failing } = invariantResults(inv.data);
+  const alertList: any[] = arr(alerts.data, 'alerts');
+  const queueList: any[] = arr(queues.data, 'queues');
+  const dead = queueList.reduce((n, q) => n + Number(q.failed ?? 0), 0);
+  const working = queueList.filter((q) => Number(q.active) > 0 || Number(q.waiting) > 0 || Number(q.prioritized) > 0).length;
+  const paused = queueList.filter((q) => Number(q.paused) > 0).length;
+  const faultMap: Record<string, Record<string, unknown>> = (faults.data as any)?.faults ?? {};
+  const faultsOn = Object.values(faultMap).reduce((n, v) => n + Object.keys(v ?? {}).length, 0);
+  const unavailable = (st: Loaded<any>) => (st.data === undefined ? (st.error ? 'Not available right now' : 'Loading…') : null);
+
+  const rows: BoardRow[] = [
+    {
+      to: `${base}/invariants`,
+      icon: 'shield',
+      title: 'Invariants',
+      tone: inv.data && failing.length ? 'danger' : undefined,
+      detail: unavailable(inv) ?? `${num(all.length - failing.length)} of ${num(all.length)} checks hold${(inv.data as any)?.checkedAt ? `, checked ${clockTime((inv.data as any).checkedAt)}` : ''}`,
+      status: inv.data ? failing.length ? <Stamp tone="danger" small>{failing.length} failing</Stamp> : <Stamp tone="ok" small>All hold</Stamp> : undefined,
+    },
+    {
+      to: `${base}/alerts`,
+      icon: 'alert',
+      title: 'Alerts',
+      tone: alertList.length ? 'warn' : undefined,
+      detail: unavailable(alerts) ?? (alertList.length ? `Latest ${clockTime(pick(alertList[0], 'at'))}: ${pick(alertList[0], 'message') ?? humanize(pick(alertList[0], 'kind'))}` : 'No alerts'),
+      status: alerts.data ? <Stamp tone={alertList.length ? 'warn' : 'ok'} small>{num(alertList.length)} {alertList.length === 1 ? 'alert' : 'alerts'}</Stamp> : undefined,
+    },
+    {
+      to: `${base}/queues`,
+      icon: 'layers',
+      title: 'Queues',
+      detail: unavailable(queues) ?? `${num(queueList.length)} queues, ${num(working)} working${paused ? `, ${num(paused)} paused` : ''}`,
+      status: queues.data ? paused ? <Stamp tone="warn" small>Paused</Stamp> : working ? <Stamp tone="info" small>Working</Stamp> : <Stamp tone="ok" small>Clear</Stamp> : undefined,
+    },
+    {
+      to: `${base}/dead-letters`,
+      icon: 'mail',
+      title: 'Dead letters',
+      tone: dead ? 'danger' : undefined,
+      detail: unavailable(queues) ?? (dead ? 'Jobs that used up every retry, waiting for a manual retry' : 'Every job finished or is still retrying'),
+      status: queues.data ? dead ? <Stamp tone="danger" small>{num(dead)} waiting</Stamp> : <Stamp tone="ok" small>None</Stamp> : undefined,
+    },
+    {
+      to: `${base}/faults`,
+      icon: 'toggle',
+      title: 'Fault switches',
+      detail: unavailable(faults) ?? (faultsOn ? `${Object.keys(faultMap).filter((k) => Object.keys(faultMap[k] ?? {}).length).join(', ')}` : 'Every component runs normally'),
+      status: faults.data ? faultsOn ? <Stamp tone="warn" small>{num(faultsOn)} on</Stamp> : <Stamp tone="neutral" small>All off</Stamp> : undefined,
+    },
+  ];
+
+  return (
+    <Page title="Operations" meta="The shared clock, queues, fault switches and the checks that must always hold.">
+      <div className="grid-main wide-right">
+        <SummaryCard icon="clock" title="System clock" status={stamp} to={`${base}/clock`} linkLabel="Open clock controls">
+          <Panel state={clock} what="The system clock">
+            {() => (
+              <>
+                <div className="bigclock" aria-live="off">
+                  {nowMs != null ? clockTime(nowMs) : '—'}
+                  <small>{nowMs != null ? `${dateOnly(nowMs)}, IST` : ''}</small>
+                </div>
+                <p className="small muted">{state} Every service reads this clock.</p>
+              </>
+            )}
+          </Panel>
+        </SummaryCard>
+        <StatusBoard title="Health at a glance" rows={rows} />
+      </div>
+    </Page>
+  );
+}
+
+/* ---------- one page per area ---------- */
+
+export function OpsClock() {
+  return (
+    <Page title="System clock" meta="Every service reads this one clock. Move it forward, freeze it, or set it to run a day of the exam in minutes.">
+      <ClockPanel />
+    </Page>
+  );
+}
+
+export function OpsQueues() {
+  return (
+    <Page title="Queues" meta="Depth, retries and workers for every background queue. Refreshes every 3 seconds.">
+      <Queues />
+    </Page>
+  );
+}
+
+export function OpsDeadLetters() {
+  return (
+    <Page title="Dead letters" meta="Jobs that failed every retry. Fix the cause, then send them back to their queue.">
+      <DeadLetters />
+    </Page>
+  );
+}
+
+export function OpsFaults() {
+  return (
+    <Page title="Fault switches" meta="Break a vendor or a worker on purpose to see the system recover.">
+      <Faults />
+    </Page>
+  );
+}
+
+export function OpsInvariants() {
+  return (
+    <Page title="Invariants" meta="The checks that must hold at every moment: no seat given twice, no fee charged twice, no result seen early.">
+      <Invariants />
+    </Page>
+  );
+}
+
+export function OpsTrace() {
+  return (
+    <Page title="Trace" meta="Follow one request through every service, queue and worker it touched.">
+      <Traces />
+    </Page>
+  );
+}
+
+export function OpsAlerts() {
+  return (
+    <Page title="Alerts" meta="Disarmed revisions, stuck payments and failing invariants, newest first.">
+      <Alerts />
+    </Page>
+  );
+}
 
 /* ---------- 1. clock ---------- */
 
@@ -15,17 +185,13 @@ function ClockPanel() {
     clock.reload();
     return r;
   });
-  const c: any = clock.data;
+  const { c, frozen, nowMs, state, stamp } = clockReading(clock);
   useEffect(() => {
     if (!when && c?.now) setWhen(toLocalInput(new Date(c.now)));
   }, [c?.now, when]);
-  const frozen = c?.frozenAt != null;
-  const nowMs = c ? (frozen ? Number(c.frozenAt) : new Date(c.now).getTime() + (Date.now() - (clock.at ?? Date.now()))) : null;
-  const offset = Number(c?.offsetMs ?? 0);
-  const state = !c ? '' : frozen ? `Frozen. Every service sees this exact instant.` : Math.abs(offset) < 2000 ? 'Running on real time.' : `Running, ${duration(offset)} ${offset > 0 ? 'ahead of' : 'behind'} real time.`;
 
   return (
-    <Section id="clock" icon="clock" title="System clock" tools={c ? (frozen ? <Stamp tone="warn">Frozen</Stamp> : Math.abs(offset) < 2000 ? <Stamp tone="ok">Real time</Stamp> : <Stamp tone="info">Shifted</Stamp>) : undefined}>
+    <Section id="clock" icon="clock" title="Shared clock" tools={stamp}>
       <Panel state={clock} what="The system clock">
         {() => (
           <>
@@ -69,14 +235,12 @@ function ClockPanel() {
 function Invariants() {
   const inv = usePoll(() => api('ops', '/invariants'), 15000);
   const d: any = inv.data;
-  const services: any[] = arr(d, 'services');
-  const all = services.flatMap((s) => arr(s, 'results').map((r: any) => ({ ...r, service: s.service, unreachable: s.unreachable })));
-  const failing = all.filter((r) => r.ok === false);
+  const { all, failing } = invariantResults(d);
   return (
     <Section
       id="invariants"
       icon="shield"
-      title="Invariants"
+      title="Checks across services"
       tools={
         <>
           {d?.checkedAt && <span className="small muted">Checked <span className="mono">{clockTime(d.checkedAt)}</span></span>}
@@ -142,70 +306,71 @@ function queueState(r: any): [Tone, string] {
 
 function Queues() {
   const queues = usePoll(() => api('ops', '/queues'), 3000);
+  return (
+    <Section id="queues" icon="layers" title="Queue depths" tools={<Updated at={queues.at} />}>
+      <Panel state={queues} what="Queue depths">
+        {(d) => (
+          <Table
+            rows={arr(d, 'queues')}
+            minWidth={820}
+            rowKey={(r: any) => r.name}
+            columns={[
+              { key: 'name', label: 'Queue', mono: true },
+              { key: 'state', label: 'State', render: (r: any) => { const [tone, text] = queueState(r); return <Stamp tone={tone} small>{text}</Stamp>; } },
+              { key: 'waiting', label: 'Waiting', num: true, render: (r: any) => num(Number(r.waiting ?? 0) + Number(r.prioritized ?? 0)) },
+              { key: 'active', label: 'Active', num: true, render: (r: any) => num(r.active ?? 0) },
+              { key: 'delayed', label: 'Delayed', num: true, render: (r: any) => <span className={Number(r.delayed) > 0 ? 'tone-warn strong' : 'muted'}>{num(r.delayed ?? 0)}</span> },
+              { key: 'failed', label: 'Dead letters', num: true, render: (r: any) => <span className={Number(r.failed) > 0 ? 'tone-danger strong' : 'muted'}>{num(r.failed ?? 0)}</span> },
+              { key: 'workers', label: 'Workers', num: true, render: (r: any) => num(r.workers ?? 0) },
+              { key: 'note', label: 'Note', render: (r: any) => <span className="small muted">{Number(r.paused) > 0 ? 'Paused. ' : ''}{queueNotes[r.name] ?? (String(r.name).startsWith('ev.') ? 'Events for this service' : '')}</span> },
+            ]}
+          />
+        )}
+      </Panel>
+    </Section>
+  );
+}
+
+function DeadLetters() {
   const dead = usePoll(() => api('ops', '/dead-letters'), 10000);
   const retry = useAction(async (queue: string, id: string) => {
     const r = await api('ops', `/dead-letters/${encodeURIComponent(queue)}/${encodeURIComponent(id)}/retry`, { body: {} });
     dead.reload();
-    queues.reload();
     return r;
   });
   const deadList: any[] = arr(dead.data, 'deadLetters');
   return (
-    <>
-      <Section id="queues" icon="layers" title="Queues" tools={<Updated at={queues.at} />}>
-        <Panel state={queues} what="Queue depths">
-          {(d) => (
-            <Table
-              rows={arr(d, 'queues')}
-              minWidth={820}
-              rowKey={(r: any) => r.name}
-              columns={[
-                { key: 'name', label: 'Queue', mono: true },
-                { key: 'state', label: 'State', render: (r: any) => { const [tone, text] = queueState(r); return <Stamp tone={tone} small>{text}</Stamp>; } },
-                { key: 'waiting', label: 'Waiting', num: true, render: (r: any) => num(Number(r.waiting ?? 0) + Number(r.prioritized ?? 0)) },
-                { key: 'active', label: 'Active', num: true, render: (r: any) => num(r.active ?? 0) },
-                { key: 'delayed', label: 'Delayed', num: true, render: (r: any) => <span className={Number(r.delayed) > 0 ? 'tone-warn strong' : 'muted'}>{num(r.delayed ?? 0)}</span> },
-                { key: 'failed', label: 'Dead letters', num: true, render: (r: any) => <span className={Number(r.failed) > 0 ? 'tone-danger strong' : 'muted'}>{num(r.failed ?? 0)}</span> },
-                { key: 'workers', label: 'Workers', num: true, render: (r: any) => num(r.workers ?? 0) },
-                { key: 'note', label: 'Note', render: (r: any) => <span className="small muted">{Number(r.paused) > 0 ? 'Paused. ' : ''}{queueNotes[r.name] ?? (String(r.name).startsWith('ev.') ? 'Events for this service' : '')}</span> },
-              ]}
-            />
-          )}
-        </Panel>
-      </Section>
-
-      <Section id="dead-letters" icon="mail" title="Dead letters" tools={<><Updated at={dead.at} />{dead.data ? (deadList.length ? <Stamp tone="danger">{deadList.length} waiting</Stamp> : <Stamp tone="ok">None</Stamp>) : null}</>}>
-        <Problem error={retry.error} what="The retry" />
-        <Panel state={dead} what="Dead letters">
-          {() => (
-            <Table
-              rows={deadList}
-              minWidth={820}
-              empty="No dead letters. Every job either finished or is still retrying."
-              rowKey={(r: any) => `${r.queue}:${r.id}`}
-              columns={[
-                { key: 'queue', label: 'Queue', mono: true },
-                { key: 'id', label: 'Job', mono: true },
-                { key: 'name', label: 'Kind', mono: true },
-                { key: 'attemptsMade', label: 'Tries', num: true },
-                { key: 'failedReason', label: 'Last error', render: (r: any) => <span className="break">{r.failedReason ?? '—'}</span> },
-                { key: 'finishedOn', label: 'Failed', mono: true, render: (r: any) => dateTime(r.finishedOn) },
-                {
-                  key: 'retry',
-                  label: <span className="visually-hidden">Action</span>,
-                  render: (r: any) => (
-                    <button type="button" className="btn sm" disabled={retry.busy} onClick={() => retry.run(String(r.queue), String(r.id))} aria-label={`Retry job ${r.id} on ${r.queue}`}>
-                      <Icon name="refresh" size={15} />
-                      Retry
-                    </button>
-                  ),
-                },
-              ]}
-            />
-          )}
-        </Panel>
-      </Section>
-    </>
+    <Section id="dead-letters" icon="mail" title="Failed jobs" tools={<><Updated at={dead.at} />{dead.data ? (deadList.length ? <Stamp tone="danger">{deadList.length} waiting</Stamp> : <Stamp tone="ok">None</Stamp>) : null}</>}>
+      <Problem error={retry.error} what="The retry" />
+      <Panel state={dead} what="Dead letters">
+        {() => (
+          <Table
+            rows={deadList}
+            minWidth={820}
+            empty="No dead letters. Every job either finished or is still retrying."
+            rowKey={(r: any) => `${r.queue}:${r.id}`}
+            columns={[
+              { key: 'queue', label: 'Queue', mono: true },
+              { key: 'id', label: 'Job', mono: true },
+              { key: 'name', label: 'Kind', mono: true },
+              { key: 'attemptsMade', label: 'Tries', num: true },
+              { key: 'failedReason', label: 'Last error', render: (r: any) => <span className="break">{r.failedReason ?? '—'}</span> },
+              { key: 'finishedOn', label: 'Failed', mono: true, render: (r: any) => dateTime(r.finishedOn) },
+              {
+                key: 'retry',
+                label: <span className="visually-hidden">Action</span>,
+                render: (r: any) => (
+                  <button type="button" className="btn sm" disabled={retry.busy} onClick={() => retry.run(String(r.queue), String(r.id))} aria-label={`Retry job ${r.id} on ${r.queue}`}>
+                    <Icon name="refresh" size={15} />
+                    Retry
+                  </button>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Panel>
+    </Section>
   );
 }
 
@@ -274,7 +439,7 @@ function Faults() {
   const extra = Object.keys(current).filter((c) => !known.has(c));
   const groups = [...presets, ...extra.map((c) => ({ component: c, label: c, keys: [] as Preset[] }))];
   return (
-    <Section id="faults" icon="toggle" title="Fault switches" tools={<span className="small muted">The scenario runner sets these too, from a seed</span>}>
+    <Section id="faults" icon="toggle" title="Switches by component" tools={<span className="small muted">The scenario runner sets these too, from a seed</span>}>
       {faults.error && !faults.data && <Problem error={faults.error} what="Current fault switches" />}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
         {groups.map((g) => (
@@ -397,7 +562,7 @@ function Traces() {
     <Section
       id="trace"
       icon="route"
-      title="Trace"
+      title="Follow a request"
       tools={
         <form
           className="actions tight"
@@ -455,7 +620,7 @@ function Traces() {
 function Alerts() {
   const alerts = usePoll(() => api('ops', '/alerts'), 10000);
   return (
-    <Section id="alerts" icon="alert" title="Alerts" tools={<Updated at={alerts.at} />}>
+    <Section id="alerts" icon="alert" title="Recent alerts" tools={<Updated at={alerts.at} />}>
       <Panel state={alerts} what="Alerts">
         {(d) => {
           const list: any[] = arr(d, 'alerts');
@@ -480,26 +645,5 @@ function Alerts() {
         }}
       </Panel>
     </Section>
-  );
-}
-
-export function OpsPage() {
-  return (
-    <main id="main" className="page">
-      <div className="page-head">
-        <div>
-          <h1>Operations</h1>
-          <p className="meta">The shared clock, queues, fault switches and the checks that must always hold.</p>
-        </div>
-      </div>
-      <div className="grid-main wide-right">
-        <ClockPanel />
-        <Alerts />
-      </div>
-      <Invariants />
-      <Queues />
-      <Faults />
-      <Traces />
-    </main>
   );
 }

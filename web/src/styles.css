@@ -132,9 +132,12 @@ h3 { font-size: 15px; line-height: 1.4; font-weight: 600; }
   content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px;
   border-radius: 0 3px 3px 0; background: var(--saffron);
 }
-.nav-item.sub { min-height: 34px; font-size: 14px; padding-left: 14px; }
-.nav-item.sub.active { background: transparent; }
-.nav-item.sub.active:hover { background: var(--subtle); }
+.nav-item.sub { min-height: 38px; font-size: 14px; padding-left: 12px; gap: 10px; }
+.nav-item.open { color: var(--navy); font-weight: 600; }
+.nav-item.open svg { color: var(--navy); }
+/* pages of the open console: indented under a thin rule */
+.nav-group.sub { margin-left: 22px; padding-left: 8px; border-left: 1px solid var(--line); }
+.nav-group.sub .nav-label { padding-left: 12px; }
 .content { min-width: 0; }
 
 /* ---------- page ---------- */
@@ -176,6 +179,22 @@ h3 { font-size: 15px; line-height: 1.4; font-weight: 600; }
 .icon-tile.warn { background: var(--warn-bg); color: var(--warn); }
 .icon-tile.danger { background: var(--danger-bg); color: var(--danger); }
 .card-foot { margin: 0 -24px -24px; padding: 14px 24px; border-top: 1px solid var(--line-2); background: var(--subtle); border-radius: 0 0 12px 12px; }
+/* overview: summary cards (link in the foot) and a status board (one row per area) */
+.grid.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.summary-card .card-foot { margin-top: auto; }
+.board { list-style: none; margin: 0 -24px -24px; padding: 0; border-top: 1px solid var(--line-2); }
+.board > li + li { border-top: 1px solid var(--line-2); }
+.board-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px;
+  padding: 14px 24px; color: inherit; text-decoration: none;
+}
+.board > li:last-child .board-row { border-radius: 0 0 12px 12px; }
+.board-row:hover { background: var(--subtle); }
+.board-row:hover .board-text strong { color: var(--navy); }
+.board-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.board-text strong { font-size: 15px; font-weight: 600; color: var(--ink); }
+.board-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.board-go { color: var(--ink-3); }
 
 /* ---------- badges, chips ---------- */
 .stamp {
@@ -540,7 +559,8 @@ details[open] > .summary-btn svg { transform: rotate(90deg); }
   .nav-item, .nav-item.sub { flex: none; white-space: nowrap; min-height: 44px; padding: 0 12px; }
   .nav-item.sub { font-size: 13.5px; min-height: 40px; }
   .nav-item.active::before { left: 12px; right: 12px; top: auto; bottom: 0; width: auto; height: 3px; border-radius: 3px 3px 0 0; }
-  .nav-item.sub.active { background: var(--nav-active); }
+  .nav-group.sub { margin-left: 0; padding-left: 12px; border-left: 0; }
+  .nav-item.open { background: var(--nav-active); }
   .login { grid-template-columns: minmax(0, 1fr); }
   .login-aside { padding: 28px 24px 24px; gap: 22px; }
   .login-pitch { margin-top: 0; }
@@ -572,7 +592,11 @@ details[open] > .summary-btn svg { transform: rotate(90deg); }
   .sec > .tbl-wrap .t th:first-child, .sec > .tbl-wrap .t td:first-child { padding-left: 16px; }
   .sec > .tbl-wrap .t th:last-child, .sec > .tbl-wrap .t td:last-child { padding-right: 16px; }
   .card-foot { margin: 0 -16px -18px; padding: 12px 16px; }
-  .grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .grid, .grid.pair { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .board { margin: 0 -16px -18px; }
+  .board-row { padding: 12px 16px; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .board-status { grid-column: 2; justify-content: flex-start; }
+  .board-go { grid-row: 1; grid-column: 3; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .kpi { padding: 14px; }
   .kpi .v { font-size: 26px; }

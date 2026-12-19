@@ -2,30 +2,22 @@ import { useState } from 'react';
 import { api } from '../../api';
 import { usePoll } from '../../hooks';
 import { arr, dateTime, humanize, num, pick, rupees } from '../../fmt';
-import { Kpis, Panel, Section, StatusStamp, Table, Updated } from '../../ui';
+import { Kpis, PageHead, Panel, Section, StatusStamp, Table, Updated } from '../../ui';
 
 /** payments order statuses: CREATED → PENDING (attempt out) → PAID, or FAILED (can be paid again). */
 const statuses = ['', 'CREATED', 'PENDING', 'PAID', 'FAILED'];
 const paise = (n: unknown) => rupees({ amountPaise: Number(n ?? 0) });
 
-export function FinancePage() {
-  const [status, setStatus] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const orders = usePoll(() => api('payments', '/orders', { query: { status, purpose, limit: 200 } }), 15000, [status, purpose]);
+export function FinanceLedger() {
   const ledger = usePoll(() => api('payments', '/ledger/summary'), 30000);
   const L: any = ledger.data;
   const byKind = Object.entries((L?.byKind ?? {}) as Record<string, any>).map(([kind, v]) => ({ kind, ...v }));
 
   return (
     <main id="main" className="page">
-      <div className="page-head">
-        <div>
-          <h1>Finance</h1>
-          <p className="meta">Every rupee in and out, from the ledger. Payments the gateway has not settled are checked every minute.</p>
-        </div>
-      </div>
+      <PageHead title="Ledger" meta="Every rupee in and out, from the ledger. Payments the gateway has not settled are checked every minute." />
 
-      <Section id="ledger" icon="book" title="Ledger" tools={<Updated at={ledger.at} />}>
+      <Section id="ledger" icon="book" title="Ledger summary" tools={<Updated at={ledger.at} />}>
         <Panel state={ledger} what="The ledger summary">
           {() => (
             <div className="stack">
@@ -82,8 +74,20 @@ export function FinancePage() {
           )}
         </Panel>
       </Section>
+    </main>
+  );
+}
 
-      <Section id="orders" icon="list" title="Orders" tools={<><span className="small muted">{orders.data ? `${num(pick(orders.data, 'total'))} matching` : ''}</span><Updated at={orders.at} /></>}>
+export function FinanceOrders() {
+  const [status, setStatus] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const orders = usePoll(() => api('payments', '/orders', { query: { status, purpose, limit: 200 } }), 15000, [status, purpose]);
+
+  return (
+    <main id="main" className="page">
+      <PageHead title="Orders" meta="Every payment order, exam fees and objection fees. Filter by status to find stuck or failed payments." />
+
+      <Section id="orders" icon="list" title="Payment orders" tools={<><span className="small muted">{orders.data ? `${num(pick(orders.data, 'total'))} matching` : ''}</span><Updated at={orders.at} /></>}>
         <div className="actions tight">
           <div className="btn-group" role="group" aria-label="Filter by status">
             {statuses.map((s) => (

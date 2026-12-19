@@ -1,49 +1,178 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { api, useSession } from '../../api';
 import { useAction, useLoad, usePoll, type Loaded } from '../../hooks';
 import { arr, dateTime, dec, humanize, num, pct, pick, shortHash, toLocalInput } from '../../fmt';
 import { departments, districtName } from '../../reference';
-import { Cross, Data, Field, Icon, Kpis, Panel, Problem, Progress, Section, Stamp, StatusStamp, Table, Tick, Updated } from '../../ui';
+import { Cross, Data, Field, Icon, Kpis, PageHead, Panel, Problem, Progress, Section, Stamp, StatusBoard, StatusStamp, Table, Tick, Updated, type BoardRow } from '../../ui';
 
 const runLabel = (r: any) => shortHash(pick(r, 'id'));
+const base = '/staff/controller';
 
-export function ControllerPage() {
-  const stats = usePoll(() => api('exam-ops', '/stats'), 10000);
-  const centres = useLoad(() => api('exam-ops', '/centres'));
-  const runs = usePoll(() => api('exam-ops', '/allocation/runs'), 5000);
-  const s: any = stats.data;
-  const centreList: any[] = arr(centres.data, 'centres');
-  const overCapacity = centreList.reduce((n, c) => n + Object.values((c?.shifts ?? {}) as Record<string, any>).filter((x) => Number(x?.assigned) > Number(x?.seats)).length, 0);
-
+function Page({ title, meta, right, children }: { title: string; meta: string; right?: ReactNode; children: ReactNode }) {
   return (
     <main id="main" className="page">
-      <div className="page-head" id="overview" style={{ scrollMarginTop: 16 }}>
-        <div>
-          <h1>Controller of examinations</h1>
-          <p className="meta">Seat allocation, centres, admit cards and the publication of results.</p>
-        </div>
-        <Updated at={stats.at} />
-      </div>
-
-        <Kpis
-          items={[
-            { label: 'Confirmed candidates', value: num(pick(s, 'candidates')), icon: 'users', sub: 'Fee paid or waived' },
-            { label: 'Seats in use', value: num(pick(s, 'seated')), of: s ? num(pick(s, 'seats')) : undefined, icon: 'seat', sub: s ? `${pct(pick(s, 'seated'), pick(s, 'seats')).toFixed(1)}% of capacity` : undefined },
-            { label: 'Centre-shifts over capacity', value: centres.data ? num(overCapacity) : '—', tone: centres.data && overCapacity === 0 ? 'ok' : centres.data ? 'danger' : undefined, icon: 'alert', sub: centres.data ? (overCapacity === 0 ? 'Every room within its seats' : 'Needs attention') : undefined },
-            { label: 'Accessibility needs met', value: num(pick(s, 'accessibilityMet')), of: s ? num(pick(s, 'accessibilityNeeded')) : undefined, icon: 'access', sub: 'Ground floor and scribe' },
-            { label: 'Centres open', value: num(pick(s, 'centres')), of: s && pick(s, 'cancelledCentres') ? `${num(Number(s.centres) + Number(s.cancelledCentres))}` : undefined, icon: 'landmark', sub: s && pick(s, 'cancelledCentres') ? `${num(pick(s, 'cancelledCentres'))} cancelled` : 'None cancelled' },
-          ]}
-        />
-        {stats.error && !stats.data && <Problem error={stats.error} what="The overview figures" />}
-
-        <AllocationRuns runs={runs} />
-        <CancelCentre centres={centreList} centresState={centres} onDone={() => { centres.reload(); runs.reload(); stats.reload(); }} />
-        <AdmitCardRuns />
-        <Publication />
-        <Normalisation />
-        <Vacancies />
-        <Revisions />
+      <PageHead title={title} meta={meta} right={right} />
+      {children}
     </main>
+  );
+}
+
+const overCapacityOf = (centreList: any[]) => centreList.reduce((n, c) => n + Object.values((c?.shifts ?? {}) as Record<string, any>).filter((x) => Number(x?.assigned) > Number(x?.seats)).length, 0);
+
+/* ---------- overview: the figures, and one line per area ---------- */
+
+export function ControllerOverview() {
+  const stats = usePoll(() => api('exam-ops', '/stats'), 10000);
+  const centres = useLoad(() => api('exam-ops', '/centres'));
+  const allocRuns = usePoll(() => api('exam-ops', '/allocation/runs'), 15000);
+  const cardRuns = usePoll(() => api('admit-cards', '/runs'), 15000);
+  const pre = usePoll(() => api('scoring', '/publication/preconditions'), 15000);
+  const norms = useLoad(() => api('scoring', '/normalisations'));
+  const vacancies = useLoad(() => api('scoring', '/vacancies'));
+  const revs = usePoll(() => api('scoring', '/revisions'), 15000);
+  const s: any = stats.data;
+  const centreList: any[] = arr(centres.data, 'centres');
+  const overCapacity = overCapacityOf(centreList);
+
+  const unavailable = (st: Loaded<any>) => (st.data === undefined ? (st.error ? 'Not available right now' : 'Loading…') : null);
+
+  const alloc: any = arr(allocRuns.data, 'runs')[0];
+  const card: any = arr(cardRuns.data, 'runs')[0];
+  const checks: any[] = arr(pre.data, 'checks');
+  const norm: any = arr(norms.data, 'normalisations')[0];
+  const vac = (vacancies.data as any)?.vacancies as Record<string, number> | undefined;
+  const vacSet = vac ? Object.keys(vac).length : 0;
+  const vacPosts = vac ? Object.values(vac).reduce((t, n) => t + (Number(n) || 0), 0) : 0;
+  const rev: any = arr(revs.data, 'revisions')[0];
+  const cancelled = centreList.filter((c) => c.status === 'CANCELLED').length;
+
+  const rows: BoardRow[] = [
+    {
+      to: `${base}/allocation`,
+      icon: 'seat',
+      title: 'Allocation',
+      detail: unavailable(allocRuns) ?? (alloc ? <>Last run <span className="mono">{runLabel(alloc)}</span>, {alloc.kind === 'CENTRE_CANCELLED' ? 'centre cancelled' : 'full allocation'}, {dateTime(alloc.finishedAt ?? alloc.requestedAt)}</> : 'No allocation has run yet'),
+      status: alloc ? <StatusStamp status={alloc.status} /> : undefined,
+    },
+    {
+      to: `${base}/centres`,
+      icon: 'landmark',
+      title: 'Centres',
+      detail: unavailable(centres) ?? `${num(centreList.length - cancelled)} open, ${num(cancelled)} cancelled`,
+      status: centres.data ? overCapacity === 0 ? <Stamp tone="ok" small>Within capacity</Stamp> : <Stamp tone="danger" small>{num(overCapacity)} over capacity</Stamp> : undefined,
+    },
+    {
+      to: `${base}/admit-cards`,
+      icon: 'card',
+      title: 'Admit cards',
+      detail: unavailable(cardRuns) ?? (card ? <>Run <span className="mono">{shortHash(card.id)}</span>: {num(card.done)} of {num(card.total)} cards</> : 'No admit-card run yet'),
+      status: card ? <StatusStamp status={card.status} /> : undefined,
+    },
+    {
+      to: `${base}/publication`,
+      icon: 'send',
+      title: 'Publication',
+      detail: unavailable(pre) ?? `${num(checks.filter((c) => c.ok).length)} of ${num(checks.length)} checks hold`,
+      status: pre.data ? (pre.data as any).ok ? <Stamp tone="ok" small>Ready to publish</Stamp> : <Stamp tone="warn" small>Not ready</Stamp> : undefined,
+    },
+    {
+      to: `${base}/normalisation`,
+      icon: 'sliders',
+      title: 'Normalisation',
+      detail: unavailable(norms) ?? (norm ? `Version ${norm.version}, from ${num(norm.sheetCount)} sheets` : 'Not computed yet'),
+      status: norm ? <span className="chip">v{norm.version}</span> : undefined,
+    },
+    {
+      to: `${base}/vacancies`,
+      icon: 'users',
+      title: 'Vacancies',
+      detail: unavailable(vacancies) ?? `${vacSet} of ${departments.length} departments set, ${num(vacPosts)} posts`,
+      status: vacancies.data ? vacSet === departments.length ? <Stamp tone="ok" small>All set</Stamp> : <Stamp tone="warn" small>{departments.length - vacSet} to set</Stamp> : undefined,
+    },
+    {
+      to: `${base}/revisions`,
+      icon: 'list',
+      title: 'Revisions',
+      detail: unavailable(revs) ?? (rev ? <>Revision <span className="mono">{rev.revisionNo}</span>, visible from {dateTime(rev.visibleFrom)}</> : 'Nothing scheduled yet'),
+      status: rev ? <StatusStamp status={rev.status} /> : undefined,
+    },
+  ];
+
+  return (
+    <Page title="Controller of examinations" meta="Seat allocation, centres, admit cards and the publication of results." right={<Updated at={stats.at} />}>
+      <Kpis
+        items={[
+          { label: 'Confirmed candidates', value: num(pick(s, 'candidates')), icon: 'users', sub: 'Fee paid or waived' },
+          { label: 'Seats in use', value: num(pick(s, 'seated')), of: s ? num(pick(s, 'seats')) : undefined, icon: 'seat', sub: s ? `${pct(pick(s, 'seated'), pick(s, 'seats')).toFixed(1)}% of capacity` : undefined },
+          { label: 'Centre-shifts over capacity', value: centres.data ? num(overCapacity) : '—', tone: centres.data && overCapacity === 0 ? 'ok' : centres.data ? 'danger' : undefined, icon: 'alert', sub: centres.data ? (overCapacity === 0 ? 'Every room within its seats' : 'Needs attention') : undefined },
+          { label: 'Accessibility needs met', value: num(pick(s, 'accessibilityMet')), of: s ? num(pick(s, 'accessibilityNeeded')) : undefined, icon: 'access', sub: 'Ground floor and scribe' },
+          { label: 'Centres open', value: num(pick(s, 'centres')), of: s && pick(s, 'cancelledCentres') ? `${num(Number(s.centres) + Number(s.cancelledCentres))}` : undefined, icon: 'landmark', sub: s && pick(s, 'cancelledCentres') ? `${num(pick(s, 'cancelledCentres'))} cancelled` : 'None cancelled' },
+        ]}
+      />
+      {stats.error && !stats.data && <Problem error={stats.error} what="The overview figures" />}
+      <StatusBoard title="Every area at a glance" rows={rows} />
+    </Page>
+  );
+}
+
+/* ---------- one page per area ---------- */
+
+export function ControllerAllocation() {
+  const runs = usePoll(() => api('exam-ops', '/allocation/runs'), 5000);
+  return (
+    <Page title="Allocation" meta="Each run seats every confirmed candidate. Running again on the same data must give exactly the same seats.">
+      <AllocationRuns runs={runs} />
+    </Page>
+  );
+}
+
+export function ControllerCentres() {
+  const centres = useLoad(() => api('exam-ops', '/centres'));
+  return (
+    <Page title="Centres" meta="Cancel a centre and move only its candidates. See who moves where before anything changes.">
+      <CancelCentre centres={arr(centres.data, 'centres')} centresState={centres} onDone={() => centres.reload()} />
+    </Page>
+  );
+}
+
+export function ControllerAdmitCards() {
+  return (
+    <Page title="Admit cards" meta="Generate a card for everyone with a seat. Progress updates live while the run works.">
+      <AdmitCardRuns />
+    </Page>
+  );
+}
+
+export function ControllerPublication() {
+  return (
+    <Page title="Publication" meta="Schedule the minute results go live. Every check below must still hold at that minute.">
+      <Publication />
+    </Page>
+  );
+}
+
+export function ControllerNormalisation() {
+  return (
+    <Page title="Normalisation" meta="Per-shift mean and SD used to put every shift on the same scale.">
+      <Normalisation />
+    </Page>
+  );
+}
+
+export function ControllerVacancies() {
+  return (
+    <Page title="Vacancies" meta="Posts per department. They decide who is selected in the next revision you schedule.">
+      <Vacancies />
+    </Page>
+  );
+}
+
+export function ControllerRevisions() {
+  return (
+    <Page title="Revisions" meta="Every result revision: staged, armed, disarmed or published.">
+      <Revisions />
+    </Page>
   );
 }
 
@@ -153,7 +282,7 @@ function CancelCentre({ centres, centresState, onDone }: { centres: any[]; centr
           <Problem error={cancel.error} what="The cancellation" />
           {cancel.result && (
             <p className="ok-text small">
-              Centre cancelled. Reallocation run <span className="mono">{runLabel(pick(cancel.result, 'run'))}</span> is moving its candidates (see Allocation runs).
+              Centre cancelled. Reallocation run <span className="mono">{runLabel(pick(cancel.result, 'run'))}</span> is moving its candidates: follow it on <Link to={`${base}/allocation`}>Allocation</Link>.
             </p>
           )}
           <div className="actions tight">
@@ -420,7 +549,7 @@ function Normalisation() {
   const latest: any = arr(list.data, 'normalisations')[0];
   const perShift = Object.entries((latest?.params?.perShift ?? {}) as Record<string, any>);
   return (
-    <Section id="norm" icon="sliders" title="Normalisation" tools={latest ? <><span className="chip">v{latest.version}</span><span className="small muted tnum">{num(latest.sheetCount)} sheets</span></> : undefined}>
+    <Section id="norm" icon="sliders" title="Shift statistics" tools={latest ? <><span className="chip">v{latest.version}</span><span className="small muted tnum">{num(latest.sheetCount)} sheets</span></> : undefined}>
       <div className="grid-main wide-right">
         <div className="stack">
           <p className="small">Computes each shift's mean and SD from every scored sheet on the final keys. Waits until no sheet is under review. Computing twice on the same scores returns the same version.</p>
@@ -539,7 +668,7 @@ function Vacancies() {
 function Revisions() {
   const revs = usePoll(() => api('scoring', '/revisions'), 10000);
   return (
-    <Section id="revisions" icon="list" title="Revisions" tools={<Updated at={revs.at} />}>
+    <Section id="revisions" icon="list" title="All revisions" tools={<Updated at={revs.at} />}>
       <Panel state={revs} what="Revisions">
         {(d) => (
           <Table

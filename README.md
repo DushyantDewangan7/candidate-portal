@@ -56,7 +56,7 @@ docker compose logs -f admit-card-worker             # every line carries a trac
 
 - **Ops console:** http://localhost:8080/staff/ops (log in as `ops`): system clock (set, advance, freeze), queue depths and dead letters, fault switches for every simulator and worker, invariants, alerts, and any trace by id.
 - **Trace a request:** every response has an `x-trace-id` header; the same id is on every event and job it caused. `GET http://localhost:8080/api/ops/traces/<id>` (or the ops console) shows it across services.
-- **Service ports** on localhost: registration 4001, payments 4002, exam-ops 4003, admit-cards 4004, scanning 4005, scoring 4006, notifications 4007, public-query 4008, ops 4009; simulators 4101–4105; S3 8333.
+- **Service ports** on localhost: registration 4001, payments 4002, exam-ops 4003, admit-cards 4004, scanning 4005, scoring 4006, notifications 4007, ops 4009; simulators 4101–4105; S3 8333. public-query has no host port (so it can scale): use http://localhost:8080/api/public-query/…
 
 ## Documents
 

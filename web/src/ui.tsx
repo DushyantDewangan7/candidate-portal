@@ -1,5 +1,5 @@
-import { Component, type ReactNode, useId } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Component, type ReactNode, useEffect, useId } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, roleLabel, serviceLabel, signOut, useSession } from './api';
 import { usePoll, useTick } from './hooks';
 import { dateTime, humanize, isScalar, pick, scalarText, clockTime } from './fmt';
@@ -237,29 +237,12 @@ export interface NavGroup {
   sub?: boolean;
 }
 
-/** Hash links ("/candidate#fee") count as current only when the hash matches. */
-function useIsCurrent(all: NavItem[]) {
-  const loc = useLocation();
-  return (it: NavItem) => {
-    const [path, hash] = it.to.split('#');
-    const onPath = it.end ? loc.pathname === path : loc.pathname === path || loc.pathname.startsWith(`${path}/`);
-    if (!onPath) return false;
-    if (hash) return loc.hash === `#${hash}`;
-    return !loc.hash || !all.some((o) => o.to === `${path}${loc.hash}`);
-  };
-}
-
-function scrollToHash(to: string) {
-  const hash = to.split('#')[1];
-  if (!hash) return;
-  // After the router has updated the URL, bring the section into view (also when it is already the current hash).
-  window.setTimeout(() => document.getElementById(hash)?.scrollIntoView({ block: 'start' }), 0);
-}
-
+/**
+ * Sidebar: every item is a route of its own. A sub group lists the pages of the open console;
+ * while it shows, the console itself is marked "open" and the page inside it "active".
+ */
 export function SideNav({ groups, label, context }: { groups: NavGroup[]; label: string; context?: { title: string; sub?: string } }) {
-  const all = groups.flatMap((g) => g.items);
-  const isCurrent = useIsCurrent(all);
-  const loc = useLocation();
+  const hasSub = groups.some((g) => g.sub && g.items.length > 0);
   return (
     <aside className="side">
       <div className="side-in">
@@ -275,27 +258,25 @@ export function SideNav({ groups, label, context }: { groups: NavGroup[]; label:
             .map((g, gi) => {
               const gid = `nav-g-${gi}`;
               return (
-                <div key={gi} className={`nav-group${g.items.length === 1 && !g.sub ? ' single' : ''}`} role="group" aria-labelledby={g.label ? gid : undefined}>
+                <div key={gi} className={`nav-group${g.sub ? ' sub' : ''}${g.items.length === 1 && !g.sub ? ' single' : ''}`} role="group" aria-labelledby={g.label ? gid : undefined}>
                   {g.label && (
                     <span className="nav-label" id={gid}>
                       {g.label}
                     </span>
                   )}
                   {g.items.map((it) => {
-                    const current = isCurrent(it);
-                    // A console stays highlighted while one of its sections is open.
-                    const active = current || (!g.sub && !it.end && !it.to.includes('#') && (loc.pathname === it.to || loc.pathname.startsWith(`${it.to}/`)));
+                    const parent = !g.sub && hasSub;
                     return (
-                      <Link
+                      <NavLink
                         key={it.to + it.label}
                         to={it.to}
-                        className={`nav-item${g.sub ? ' sub' : ''}${active ? ' active' : ''}`}
-                        aria-current={current ? (g.sub ? 'location' : 'page') : undefined}
-                        onClick={() => scrollToHash(it.to)}
+                        end={it.end}
+                        className={({ isActive }) => `nav-item${g.sub ? ' sub' : ''}${isActive ? (parent ? ' open' : ' active') : ''}`}
+                        aria-current={parent ? 'true' : 'page'}
                       >
-                        {it.icon && <Icon name={it.icon} size={20} />}
+                        {it.icon && <Icon name={it.icon} size={g.sub ? 18 : 20} />}
                         <span>{it.label}</span>
-                      </Link>
+                      </NavLink>
                     );
                   })}
                 </div>
@@ -308,6 +289,11 @@ export function SideNav({ groups, label, context }: { groups: NavGroup[]; label:
 }
 
 export function Shell({ nav, children }: { nav?: ReactNode; children: ReactNode }) {
+  // Each sidebar item is its own page: start every page at the top.
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
   return (
     <>
       <a className="skip" href="#main">
@@ -696,6 +682,88 @@ export function PageTitle({ children, meta, right }: { children: ReactNode; meta
       </div>
       {right}
     </div>
+  );
+}
+
+/** Page heading: the page name, a line on what it is for, and optional controls on the right. */
+export function PageHead({ title, meta, right }: { title: ReactNode; meta?: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {meta && <p className="meta">{meta}</p>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+/** Link to a page, with a chevron. */
+export function OpenLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="linkish">
+      {children}
+      <Icon name="chevron" size={16} />
+    </Link>
+  );
+}
+
+/** Compact card for an overview: icon, title, status on the right, a few lines, and a link to the full page. */
+export function SummaryCard({ icon, title, status, to, linkLabel, children }: { icon: IconName; title: ReactNode; status?: ReactNode; to: string; linkLabel: string; children: ReactNode }) {
+  const hid = useId();
+  return (
+    <section className="card summary-card" aria-labelledby={hid}>
+      <div className="sec-head">
+        <div className="sec-title">
+          <IconTile name={icon} />
+          <h2 id={hid}>{title}</h2>
+        </div>
+        {status}
+      </div>
+      <div className="stack tight">
+        <Boundary>{children}</Boundary>
+      </div>
+      <div className="card-foot">
+        <OpenLink to={to}>{linkLabel}</OpenLink>
+      </div>
+    </section>
+  );
+}
+
+export interface BoardRow {
+  to: string;
+  icon: IconName;
+  title: ReactNode;
+  detail?: ReactNode;
+  status?: ReactNode;
+  tone?: 'info' | 'ok' | 'warn' | 'danger';
+}
+
+/** One card listing each area of a console, its state in a line, and a link to its page. */
+export function StatusBoard({ title, rows, tools }: { title: ReactNode; rows: BoardRow[]; tools?: ReactNode }) {
+  const hid = useId();
+  return (
+    <section className="card" aria-labelledby={hid}>
+      <div className="sec-head">
+        <h2 id={hid}>{title}</h2>
+        {tools && <div className="tools">{tools}</div>}
+      </div>
+      <ul className="board">
+        {rows.map((r) => (
+          <li key={r.to}>
+            <Link to={r.to} className="board-row">
+              <IconTile name={r.icon} tone={r.tone} />
+              <span className="board-text">
+                <strong>{r.title}</strong>
+                {r.detail != null && <span className="small muted">{r.detail}</span>}
+              </span>
+              <span className="board-status">{r.status}</span>
+              <Icon name="chevron" size={18} className="board-go" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
