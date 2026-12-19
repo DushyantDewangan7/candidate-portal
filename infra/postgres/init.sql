@@ -29,3 +29,7 @@ GRANT CONNECT ON DATABASE scanning TO scanning;
 GRANT CONNECT ON DATABASE scoring TO scoring;
 GRANT CONNECT ON DATABASE notifications TO notifications;
 GRANT CONNECT ON DATABASE publicquery TO publicquery;
+
+-- Scratch database for the platform library's own tests.
+CREATE ROLE platformtest LOGIN PASSWORD 'platformtest_pw';
+CREATE DATABASE platformtest OWNER platformtest;
