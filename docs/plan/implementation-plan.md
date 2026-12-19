@@ -1,5 +1,7 @@
 # ParikshaHub: implementation plan (draft for review)
 
+> **Historical document.** This is the plan written and approved before any code. What was actually built, and how it differs (SeaweedFS instead of MinIO, whose images are no longer published; BullMQ for events as well as jobs), is in [docs/solution.md](../solution.md).
+
 > Status: **draft, waiting for your approval. Nothing has been built yet.**
 > Written: Sat 19 Dec 2026, 17:00 IST. Deadline: **Sun 20 Dec 2026, 17:00 IST** (about 24 hours).
 > UI design (clickable canvas of the key screens): see section 13.
