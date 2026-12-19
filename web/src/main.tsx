@@ -143,6 +143,14 @@ function Home() {
   return <Navigate to={session ? homeFor(session.role) : '/login'} replace />;
 }
 
+/** Whether `role` may open `path`, from the same role lists the routes below use. */
+function canOpen(role: Role, path: string): boolean {
+  if (path === '/candidate' || path.startsWith('/candidate/')) return role === 'candidate';
+  const m = /^\/staff\/([^/]+)/.exec(path);
+  const page = m ? staffPages.find((p) => p.path === m[1]) : undefined;
+  return !!page && page.roles.includes(role);
+}
+
 function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const session = useSession();
   const location = useLocation();
@@ -246,7 +254,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage canOpen={canOpen} />} />
         <Route path="/results" element={<PublicResultsPage />} />
         <Route path="/verify/:token" element={<VerifyPage />} />
         <Route

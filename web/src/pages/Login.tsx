@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { homeFor, login, register, useSession } from '../api';
+import { homeFor, login, register, useSession, type Role } from '../api';
 import { useAction } from '../hooks';
 import { Brand, Field, Icon, IconTile, Problem, Tricolour } from '../ui';
 
@@ -16,10 +16,16 @@ const demoLogins: Array<{ username: string; role: string; sees: string }> = [
   { username: 'dept-01', role: 'Department', sees: 'Selection changes and deliveries' },
 ];
 
-export function LoginPage() {
+/**
+ * `canOpen` says whether a role may open a path. A page someone was sent away from is only
+ * reopened after sign-in if the new role may see it: after one person signs out, the next
+ * person goes to their own home, not to the last person's page.
+ */
+export function LoginPage({ canOpen }: { canOpen: (role: Role, path: string) => boolean }) {
   const session = useSession();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from;
+  const target = (role: Role) => (from && from !== '/login' && canOpen(role, from) ? from : homeFor(role));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [newUser, setNewUser] = useState('');
@@ -30,12 +36,12 @@ export function LoginPage() {
   const signIn = useAction(login);
   const signUp = useAction(register);
 
-  if (session && !signIn.busy && !signUp.busy) return <Navigate to={from && from !== '/login' ? from : homeFor(session.role)} replace />;
+  if (session && !signIn.busy && !signUp.busy) return <Navigate to={target(session.role)} replace />;
 
   const onLogin = async (e: FormEvent) => {
     e.preventDefault();
     const s = await signIn.run(username.trim(), password);
-    if (s) navigate(from && from !== '/login' ? from : homeFor(s.role), { replace: true });
+    if (s) navigate(target(s.role), { replace: true });
   };
   const onRegister = async (e: FormEvent) => {
     e.preventDefault();
