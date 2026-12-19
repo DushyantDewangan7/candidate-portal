@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { buckets, queues, reportingTimeFor } from '@ph/contracts';
 import { appendEvent, clock, currentTraceId, env, faults, maskName, qrToken, queue, s3, type Db } from '@ph/platform';
 import type { Queue } from 'bullmq';
-import { candidates, cards, tasks } from './schema';
+import { candidates, cards, runs, tasks } from './schema';
 import { renderCardPdf } from './pdf';
 
 export type Candidate = typeof candidates.$inferSelect;
@@ -109,9 +109,18 @@ export async function enqueueUrgent(candidateId: string, photoVersion: number, s
  */
 async function onCandidateChanged(tx: Db, c: Candidate, reason: RevokeReason, causationId: string): Promise<void> {
   const card = await currentIssued(tx, c.candidateId);
-  if (!card) return;
-  await revokeCard(tx, card, reason, causationId);
-  await enqueueUrgent(c.candidateId, c.photoVersion, c.seatVersion);
+  if (card) {
+    await revokeCard(tx, card, reason, causationId);
+    await enqueueUrgent(c.candidateId, c.photoVersion, c.seatVersion);
+    return;
+  }
+  // No card yet. Once cards have been released (any bulk run exists), a candidate seated later
+  // (late confirmation, a seat event still in flight when the run took its snapshot) gets their
+  // card through the urgent queue instead of falling through the gap until the next run.
+  if (c.seatVersion > 0 && c.name) {
+    const [released] = await tx.select({ id: runs.id }).from(runs).limit(1);
+    if (released) await enqueueUrgent(c.candidateId, c.photoVersion, c.seatVersion);
+  }
 }
 
 export async function applyConfirmed(tx: Db, p: { candidateId: string; name: string; photoKey: string; photoVersion: number }, occurredAt: string) {

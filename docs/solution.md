@@ -170,8 +170,30 @@ _Filled in from the scenario runner (`docker compose run --rm runner all --seed 
 
 ## 7. Known bugs and limitations
 
-<!-- LIMITATIONS -->
+Honest list, most important first.
+
+- **Scale.** The live stack runs 10,000 candidates (the brief's update allows a scaled-down build). Only the pure algorithms (allocation, normalisation) were run at 9 lakh, in-process. Throughput at full scale is extrapolated in operations.md from measured per-worker rates; it was not run.
+- **OMR is simulated.** Sheet "images" are SVGs that draw the bubble grid and embed the marks as metadata. Upload, dedupe, review, quarantine and attendance handling are real; optical recognition is not.
+- **One Postgres and one Redis** locally, so each is a single point of failure for the demo. Production would run managed, replicated instances and split Redis into a queue instance and a cache instance (operations.md).
+- **Tracing is home-grown**: spans for HTTP requests, events and jobs go to a capped Redis list per trace id and ops shows them. It is not OpenTelemetry, has no sampling, and is not a metrics system.
+- **Fan-out knows its subscribers.** The outbox relay copies each event to every subscribing service's queue using the subscription table in `contracts`. A new consumer is one line plus a back-fill from the producer's history feed, but producers must be redeployed to pick it up.
+- **Attendance is not a publication precondition.** Scoring stores attendance and scanning flags absent candidates' sheets, but publication does not wait for every centre to report.
+- **Candidates without WhatsApp whose SMS is silently lost** are marked exhausted and listed for a helpdesk call; there is no third channel (email) in this build.
+- **Re-running crash scenarios on a used stack.** Scenarios 4 and 11 kill a worker during a bulk run. Once the stack has generated every card or published final keys there is no new bulk work to interrupt; a re-run then checks the finished run instead. For a fresh kill, start from `docker compose down -v`.
+- **Scenario 12 stops scoring through the Docker socket** (mounted into the runner by compose). Without it, that step is skipped with a message and the rest still runs.
+- **Result lookup rate limit is per client IP.** Behind carrier-grade NAT many candidates share an address, so the limit must be generous (configurable); a per-roll-number limit would be a better second key.
+- **Selection is simplified:** a merit-order walk over each candidate's department preferences. Reservation categories and post-level rules are not modelled.
+- **Admit cards show the district, not the street address**, because the seat event does not carry the centre address (an additive contract change would fix it).
+- **Department secrets** are derived from one base secret for the demo; production would store one secret per department in a vault.
+- **The UI is deliberately plain.** There is no attendance entry form (the API and the runner do it).
+- **Windows note:** Vitest on Windows fails when the shell's drive letter is lower-case; the config normalises it. The reviewer path (Linux containers) is unaffected.
 
 ## 8. Where I used AI and how I checked it
 
-<!-- AI_USAGE -->
+I built this with Claude Code (Anthropic's coding agent) as a pair. How the work was split and checked:
+
+- **Planning first.** Before any code: a written implementation plan (docs/plan/implementation-plan.md) with derived requirements, the conflicts and decisions, architecture, invariants and scenario tiers, then a task breakdown with exact interfaces (docs/plan/tasks.md). A separate reviewer agent read the plan cold and asked what was still ambiguous; the answers went back into the plan.
+- **Foundation by hand, services in parallel.** The platform library (outbox, inbox, jobs, clock, faults), the contracts and one complete reference service (registration) were written first and reviewed line by line. Each other service was then built by a separate agent working only in its own folder against the fixed contracts, with tests required for every invariant it owns.
+- **Tests before code, and tests that can fail.** Each task listed the failing tests to write first. Several builders deliberately broke a guard (e.g. the double-processing check in scanning, the chunk-done guard in scoring) to confirm the tests catch it, then restored it. Property tests (fast-check) generate random action sequences for allocation, scanning and payments.
+- **Checked against the running system.** Everything was then run end to end with the scenario runner on a stack started from empty volumes, with faults injected and every invariant checked after every scenario. That found real bugs the unit tests did not: an O(n²) invariant query (44 s → 0.2 s), a Postgres first-start race, a fault-switch cache that made one scenario test the wrong thing, a rate-limit artefact in the runner, and an invariant that was too strict when the clock jumps.
+- **What I verified myself:** the decisions in section 2, the invariant mechanisms in section 5, the scenario results in section 6 (from the runner's output, not from the agents' reports), and the numbers in operations.md (measured on this stack).

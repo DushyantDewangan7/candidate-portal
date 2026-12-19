@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
+import { sql } from 'drizzle-orm';
 import { assertSelfOr, clock, getRedis, HttpError, intEnv, requireAuth, type Db } from '@ph/platform';
 import { cardStatus } from './core';
 import { createRun, listRuns, runSummary, sweep } from './runs';
@@ -60,6 +61,16 @@ export function buildApi(db: Db): Router {
     const candidateId = String(req.params.candidateId);
     assertSelfOr(req.user, candidateId, ['helpdesk', 'controller', 'ops']);
     res.json(await cardStatus(db, candidateId, false));
+  });
+
+  /** Counts for the runner and the controller: how many seats this service knows, how many cards are current. */
+  r.get('/stats', requireAuth('controller', 'ops', 'helpdesk'), async (_req, res) => {
+    const one = async (q: ReturnType<typeof sql>) => Number(((await db.execute(q)) as any).rows[0].n);
+    res.json({
+      candidates: await one(sql`select count(*) as n from candidates`),
+      seated: await one(sql`select count(*) as n from candidates where seat_version > 0`),
+      issued: await one(sql`select count(*) as n from cards where status = 'ISSUED'`),
+    });
   });
 
   /** Runs the sweeper now (the scenario runner calls this instead of waiting 30 s). */

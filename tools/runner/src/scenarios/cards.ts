@@ -1,7 +1,7 @@
 import { qrToken } from '@ph/platform';
 import { loginAs } from '../client';
 import type { Ctx } from '../context';
-import { ensureAllocated, ensureCards, latestRun } from '../steps';
+import { ensureAllocated, ensureCards, latestRun, waitCardsKnowSeats } from '../steps';
 import type { Scenario } from './index';
 
 const PHOTO_PNG = Buffer.from(
@@ -40,6 +40,7 @@ export const s04: Scenario = {
       runId = running.id;
       ctx.log(`a card run is already going (${runId}); joining it`);
     } else {
+      await waitCardsKnowSeats(ctx);
       const crashAt = Math.max(20, Math.floor(stats.seated * (0.35 + ctx.rng() * 0.3)));
       await ctx.setFaults('admit-card-worker', { crashAfter: crashAt });
       ctx.log(`admit-card-worker will die (exit 137) after ${crashAt} cards; compose restarts it`);

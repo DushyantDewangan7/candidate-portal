@@ -41,7 +41,18 @@ export async function ensureAllocated(ctx: Ctx): Promise<any> {
   return runAllocation(ctx);
 }
 
+/** Seat events travel to admit-cards asynchronously: wait until it has seen every seat. */
+export async function waitCardsKnowSeats(ctx: Ctx): Promise<number> {
+  const controller = await ctx.as('controller');
+  const want = (await controller.get<any>('exam-ops', '/stats')).seated;
+  return ctx.waitFor(`admit-cards to know all ${want} seats`, async () => {
+    const s = await controller.get<any>('admit-cards', '/stats');
+    return s.seated >= want ? s.seated : false;
+  }, { timeoutMs: 300_000, intervalMs: 2000 });
+}
+
 export async function startCardRun(ctx: Ctx): Promise<string> {
+  await waitCardsKnowSeats(ctx);
   const controller = await ctx.as('controller');
   const run = await controller.post<any>('admit-cards', '/runs', {});
   return run.runId ?? run.id;

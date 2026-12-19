@@ -11,7 +11,7 @@ import * as schema from '../src/schema';
 import { buildApi } from '../src/api';
 import { handlers } from '../src/handlers';
 import { generateCard, pdfKeyFor, processUrgent, urgentJobId } from '../src/core';
-import { chunkJobId, processChunk, runSummary, sweep, type ChunkJob } from '../src/runs';
+import { chunkJobId, createRun, processChunk, runSummary, sweep, type ChunkJob } from '../src/runs';
 import { checkInvariants } from '../src/invariants';
 
 let t: Awaited<ReturnType<typeof setupServiceTest>>;
@@ -190,6 +190,20 @@ describe('admit-cards', () => {
     }
     const issued = await t.drainEvents('AdmitCardIssued');
     expect(issued.map((e) => e.payload.candidateId)).toEqual([b]);
+  });
+
+  it('a candidate seated after cards were released gets one through the urgent queue', async () => {
+    const early = cid('LE');
+    await seated(early);
+    const run = await createRun(t.db, { requestedBy: 'test' });
+    expect(run.total).toBeGreaterThanOrEqual(1);
+    const late = cid('LL');
+    await confirm(late);
+    await seat(late); // its seat event arrives after the run took its snapshot
+    const urgent = (await liveJobs(queues.admitCardUrgent)).filter((j) => String(j.id).includes(late));
+    expect(urgent).toHaveLength(1);
+    expect(await processUrgent(t.db, urgent[0].data)).toMatchObject({ outcome: 'ISSUED', version: 1 });
+    expect((await cardsOf(late)).map((k) => [k.version, k.status])).toEqual([[1, 'ISSUED']]);
   });
 
   it('stale SeatAssigned is ignored', async () => {
