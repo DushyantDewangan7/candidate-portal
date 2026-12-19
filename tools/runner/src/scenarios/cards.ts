@@ -151,7 +151,7 @@ export const s03: Scenario = {
       ctx.log(`${centreId} has no candidates (already cancelled on this stack?)`);
     }
     const impact = await controller.get<any>('exam-ops', `/centres/${centreId}/impact`);
-    ctx.log('impact preview', impact.summary ?? impact);
+    ctx.log('impact preview', { displaced: impact.displaced, sameShift: impact.sameShift, sameDistrict: impact.sameDistrict, outsidePreference: impact.outsidePreference, othersMoved: impact.othersMoved, feasible: impact.feasible, destinations: impact.moves?.length });
     const cardsBefore = new Map<string, any>();
     for (const id of moving) cardsBefore.set(id, await helpdesk.get<any>('admit-cards', `/cards/${id}`));
     await controller.post('exam-ops', `/centres/${centreId}/cancel`, { reason: 'Building declared unsafe by the district administration' });
