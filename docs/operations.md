@@ -4,7 +4,7 @@ How the platform runs, how it would handle the two hard days (admit-card release
 
 ## 1. The deployed setup
 
-Per the hiring team's update there is no public deployment; the setup below is what `docker compose up` runs, and how it maps to production.
+The live demo (http://ec2-13-235-19-126.ap-south-1.compute.amazonaws.com) is one AWS EC2 `m7i-flex.large` (2 vCPU, 8 GB, 30 GB gp3, Mumbai) running exactly what `docker compose up` runs, set up by [tools/deploy/ec2-user-data.sh](../tools/deploy/ec2-user-data.sh) with its own random secrets; about $0.10/hour. HTTPS via CloudFront is pending AWS account verification. The table shows the local setup and how it maps to production.
 
 | Component | Local (compose) | Production shape |
 |---|---|---|
