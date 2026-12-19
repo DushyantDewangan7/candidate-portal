@@ -7,8 +7,12 @@
 # admit cards, scores and published results to look at.
 #
 # Needs: 8 GB of memory (e.g. m7i-flex.large), 30 GB of disk, inbound TCP 80 (the app) and 8333
-# (signed links to admit cards and sheet images). Progress: /var/log/parikshahub-setup.log and
-# /var/log/parikshahub-runner.log.
+# (signed links to admit cards, photos and sheet images). Progress: /var/log/parikshahub-setup.log
+# and /var/log/parikshahub-runner.log.
+#
+# Behind a CDN (e.g. CloudFront for HTTPS), set PUBLIC_URL=https://<cdn domain> before running it:
+# links are then made for that address, and the CDN sends /admit-cards/*, /photos/* and /sheets/*
+# to port 8333 and everything else to port 80. Without it, the machine's own address is used.
 set -euxo pipefail
 exec > >(tee -a /var/log/parikshahub-setup.log) 2>&1
 
@@ -33,12 +37,15 @@ TOKEN=$(curl -sfX PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-meta
 HOST=$(curl -sf -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-hostname || true)
 [ -n "$HOST" ] || HOST=$(curl -sf -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
 
+PUBLIC_URL="${PUBLIC_URL:-}"
+if [ -n "$PUBLIC_URL" ]; then WEB="${PUBLIC_URL%/}"; FILES="${PUBLIC_URL%/}"; else WEB="http://$HOST"; FILES="http://$HOST:8333"; fi
+
 if [ ! -f .env ]; then
   umask 077
   cat > .env <<EOF
 WEB_PORT=80
-WEB_URL=http://$HOST
-S3_PUBLIC_ENDPOINT=http://$HOST:8333
+WEB_URL=$WEB
+S3_PUBLIC_ENDPOINT=$FILES
 S3_ACCESS_KEY=ph$(openssl rand -hex 8)
 S3_SECRET_KEY=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)
@@ -54,4 +61,4 @@ for _ in $(seq 1 120); do
   sleep 15
 done
 nohup docker compose run --rm runner all --seed 42 > /var/log/parikshahub-runner.log 2>&1 &
-echo "ParikshaHub is starting at http://$HOST (the lifecycle run continues in the background)"
+echo "ParikshaHub is starting at $WEB (the lifecycle run continues in the background)"
