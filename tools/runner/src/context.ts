@@ -10,7 +10,7 @@ export interface Ctx {
   as(user: 'ops' | 'controller' | 'expert' | 'finance' | 'helpdesk' | 'invigilator' | 'hub-01' | string): Promise<Api>;
   ops: Api;
   log(msg: string, data?: unknown): void;
-  check(cond: unknown, msg: string): asserts cond;
+  check(cond: unknown, msg: string): void;
   waitFor<T>(label: string, fn: () => Promise<T | false | null | undefined>, opts?: { timeoutMs?: number; intervalMs?: number }): Promise<T>;
   setFaults(component: string, values: Record<string, string | number | boolean | null>): Promise<void>;
   clearFaults(component: string): Promise<void>;

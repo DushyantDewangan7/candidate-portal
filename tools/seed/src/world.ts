@@ -99,7 +99,7 @@ export interface CentreSpec {
 
 /**
  * Two centres per district. Capacity is sized from the number of candidates so the demo has
- * ~35% spare seats (cancellations need somewhere to go). DT17's first centre is the large one
+ * ~35% spare seats (cancellations need somewhere to go). DT17's first centre (CEN_DT17_1) is the large one
  * that scenario 3 cancels.
  */
 export function centres(candidateCount: number, seed = 42): CentreSpec[] {
@@ -111,7 +111,7 @@ export function centres(candidateCount: number, seed = 42): CentreSpec[] {
       const big = d.code === 'DT17' && n === 1;
       const seats = big ? perCentreShift * 3 : Math.round(perCentreShift * (0.7 + rng() * 0.6));
       out.push({
-        id: `CEN-${d.code}-${n}`,
+        id: `CEN_${d.code}_${n}`,
         name: `${n === 1 ? 'Government PU College' : 'Government High School'}, ${d.name}`,
         district: d.code,
         address: `${n === 1 ? 'Station Road' : 'Temple Street'}, ${d.name} ${560000 + Number(d.code.slice(2)) * 10 + n}`,

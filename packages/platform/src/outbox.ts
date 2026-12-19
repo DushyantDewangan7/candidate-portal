@@ -29,6 +29,33 @@ export interface NewEvent {
  * state change it announces: if that transaction rolls back, the event never existed.
  */
 export async function appendEvent(tx: Db, e: NewEvent): Promise<EventEnvelope> {
+  const [env] = await appendEvents(tx, [e]);
+  return env;
+}
+
+/** Same as appendEvent for many events at once (one multi-row insert per 1,000 events). */
+export async function appendEvents(tx: Db, events: NewEvent[]): Promise<EventEnvelope[]> {
+  const envelopes = events.map(buildEnvelope);
+  for (let i = 0; i < envelopes.length; i += 1000) {
+    const slice = envelopes.slice(i, i + 1000);
+    await tx.insert(outbox).values(
+      slice.map((envelope) => ({
+        id: envelope.id,
+        type: envelope.type,
+        version: envelope.version,
+        aggregateId: envelope.aggregateId,
+        aggregateVersion: envelope.aggregateVersion,
+        payload: envelope.payload as object,
+        traceId: envelope.traceId,
+        causationId: envelope.causationId,
+        occurredAt: envelope.occurredAt,
+      })),
+    );
+  }
+  return envelopes;
+}
+
+function buildEnvelope(e: NewEvent): EventEnvelope {
   const producer = producerName ?? (process.env.SERVICE_NAME as ServiceName | undefined);
   if (!producer) throw new Error('setProducer() was not called');
   const version = e.version ?? 1;
@@ -47,17 +74,6 @@ export async function appendEvent(tx: Db, e: NewEvent): Promise<EventEnvelope> {
     causationId: e.causationId ?? null,
     payload,
   };
-  await tx.insert(outbox).values({
-    id: envelope.id,
-    type: envelope.type,
-    version,
-    aggregateId: envelope.aggregateId,
-    aggregateVersion: envelope.aggregateVersion,
-    payload: envelope.payload as object,
-    traceId: envelope.traceId,
-    causationId: envelope.causationId,
-    occurredAt: envelope.occurredAt,
-  });
   return envelope;
 }
 
