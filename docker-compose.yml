@@ -388,6 +388,8 @@ services:
     restart: "no"
     entrypoint: ["node", "--import", "tsx", "tools/runner/src/cli.ts"]
     command: ["--help"]
+    # The Docker socket lets scenarios stop and start components (e.g. scoring during S12).
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
     environment:
       <<: *node-env
       WEB_BASE: http://web

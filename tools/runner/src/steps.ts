@@ -51,7 +51,7 @@ export async function waitCardRun(ctx: Ctx, runId: string, timeoutMs = 900_000):
   const controller = await ctx.as('controller');
   return ctx.waitFor(`admit-card run ${runId}`, async () => {
     const r = await controller.get<any>('admit-cards', `/runs/${runId}`);
-    ctx.log(`card run ${r.done}/${r.total}`);
+    ctx.log(`card run ${r.counts?.done}/${r.counts?.total}`);
     return r.status === 'COMPLETED' ? r : false;
   }, { timeoutMs, intervalMs: 5000 });
 }

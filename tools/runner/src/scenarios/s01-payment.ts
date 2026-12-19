@@ -45,11 +45,10 @@ export const s01: Scenario = {
     ctx.log('released the duplicate callback, an hour later by the system clock');
     await new Promise((r) => setTimeout(r, 4000));
 
-    const ledger = await ctx.ops.get<any>('sim:payment-gateway', '/_ledger');
-    const entry = (ledger.orders ?? ledger)[orderId] ?? (Array.isArray(ledger) ? ledger.find((l: any) => l.orderId === orderId) : undefined);
-    const charges = Number(entry?.charges ?? entry?.charged ?? 0);
-    const refunds = Number(entry?.refunds ?? entry?.refunded ?? 0);
-    ctx.check(charges - refunds === 1 || entry?.netPaise === 50_000, `gateway shows the applicant charged once net (charges ${charges}, refunds ${refunds})`);
+    const ledger = await ctx.ops.get<any>('sim:payment-gateway', `/_ledger?orderId=${orderId}`);
+    const entry = ledger.orders[orderId];
+    ctx.log('gateway ledger for the order', { charges: entry.charges.length, refunds: entry.refunds.length, netPaise: entry.netPaise });
+    ctx.check(entry.netPaise === 50_000, `the gateway shows the applicant charged once net: ₹${entry.netPaise / 100} (${entry.charges.length} capture(s), ${entry.refunds.length} refund(s))`);
 
     const app = await ctx.waitFor('application CONFIRMED', async () => {
       const a = await me.get<any>('registration', '/applications/me');
