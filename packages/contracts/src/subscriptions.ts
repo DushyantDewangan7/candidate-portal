@@ -68,3 +68,24 @@ export const simulatorPorts = {
   department: 4104,
   hub: 4105,
 } as const;
+
+/** Which service writes each event (the only service allowed to). */
+export const producers: Record<EventType, ServiceName> = {
+  ApplicationConfirmed: 'registration',
+  PhotoUpdated: 'registration',
+  FeePaid: 'payments',
+  ObjectionFeePaid: 'payments',
+  RefundIssued: 'payments',
+  SeatAssigned: 'exam-ops',
+  AllocationRunCompleted: 'exam-ops',
+  AttendanceRecorded: 'exam-ops',
+  AdmitCardIssued: 'admit-cards',
+  AdmitCardRevoked: 'admit-cards',
+  AdmitCardRunProgress: 'admit-cards',
+  SheetCaptured: 'scanning',
+  SheetFlagged: 'scanning',
+  ObjectionsDecided: 'scoring',
+  ResultRevisionStaged: 'scoring',
+  ResultRevisionDisarmed: 'scoring',
+  SelectionChanged: 'scoring',
+};
