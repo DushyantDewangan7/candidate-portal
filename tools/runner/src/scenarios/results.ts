@@ -91,12 +91,21 @@ async function waitLoaded(ctx: Ctx, revisionNo: number) {
   }, { timeoutMs: 120_000, intervalMs: 2000 });
 }
 
-async function lookup(ctx: Ctx, c: { candidateId: string; dob: string }) {
-  try {
-    return await ctx.ops.post<any>('public-query', '/results/lookup', { rollNo: c.candidateId, dob: c.dob });
-  } catch (err: any) {
-    return { error: err.status };
-  }
+/**
+ * One candidate's public lookup. Each simulated candidate comes from their own address (a
+ * TEST-NET IP in X-Forwarded-For, which public-query accepts only from inside the private
+ * network), so the per-IP rate limit applies per candidate as it would on result day.
+ */
+async function lookup(_ctx: Ctx, c: { candidateId: string; dob: string }): Promise<any> {
+  const n = Number(c.candidateId.replace(/\D/g, '')) || 1;
+  const ip = `198.51.${(n >> 8) & 255}.${n & 255}`;
+  const res = await fetch(`${process.env.URL_PUBLIC_QUERY ?? 'http://localhost:4008'}/results/lookup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify({ rollNo: c.candidateId, dob: c.dob }),
+  });
+  if (!res.ok) return { error: res.status };
+  return res.json();
 }
 
 /** Publishes the first result revision if none is published yet (with result-day conditions on). */

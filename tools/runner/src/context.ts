@@ -54,11 +54,14 @@ export async function createCtx(seed: number, verbose = true): Promise<Ctx> {
       }
       throw new ScenarioFailure(`Timed out after ${timeout} ms waiting for: ${label}${lastErr ? ` (last error: ${(lastErr as Error).message})` : ''}`);
     },
+    // Every process caches fault switches for 1 s: wait that out so the next step sees the change.
     async setFaults(component, values) {
       await ops.post('ops', `/faults/${component}`, values);
+      await new Promise((r) => setTimeout(r, 1300));
     },
     async clearFaults(component) {
       await ops.del('ops', `/faults/${component}`);
+      await new Promise((r) => setTimeout(r, 1300));
     },
     async advanceClock(ms) {
       await ops.post('ops', '/clock', { action: 'advance', ms });

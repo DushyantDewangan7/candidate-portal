@@ -46,7 +46,9 @@ export function setup() {
 export default function (data) {
   const c = data.candidates[Math.floor(Math.random() * data.candidates.length)];
   const res = http.post(`${BASE}/api/public-query/results/lookup`, JSON.stringify({ rollNo: c.candidateId, dob: c.dob }), {
-    headers: { 'content-type': 'application/json', 'x-load-test': '1' },
+    // Each virtual candidate has their own (TEST-NET) address, so the per-IP rate limit applies per
+    // candidate as on result day. public-query only accepts this header from the private network.
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': `198.51.100.${__VU % 250}`, 'x-load-test': '1' },
     tags: { name: 'lookup' },
   });
   latency.add(res.timings.duration);

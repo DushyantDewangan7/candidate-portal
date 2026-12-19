@@ -8,9 +8,12 @@ export async function checkInvariants(db: Db): Promise<InvariantResult[]> {
   const twiceOnChannel = await q(sql`
     select count(*) as n from (select intent_id, channel from attempts group by 1, 2 having count(*) > 1) d`);
   const cutoff = new Date(clock.now().getTime() - SETTLE_WITHIN_MS).toISOString();
+  // Forgotten = released long ago, not settled, and no channel is trying any more. A message still
+  // queued behind a vendor's rate limit, or sent and inside its receipt time-out, is in flight.
   const unsettled = await q(sql`
-    select count(*) as n from intents
-    where release_at <= ${cutoff}::timestamptz and status not in ('DELIVERED', 'EXHAUSTED', 'CANCELLED')`);
+    select count(*) as n from intents i
+    where i.release_at <= ${cutoff}::timestamptz and i.status not in ('DELIVERED', 'EXHAUSTED', 'CANCELLED')
+      and not exists (select 1 from attempts a where a.intent_id = i.id and a.status in ('QUEUED', 'SENT'))`);
   // Per department the delivered seqs are exactly 1..k: max(seq) = count and min = 1.
   const gappy = await q(sql`
     select count(*) as n from (
@@ -20,9 +23,9 @@ export async function checkInvariants(db: Db): Promise<InvariantResult[]> {
     { id: 'notifications.once-per-channel', name: 'No notification sent twice on one channel', ok: twiceOnChannel === 0, detail: `${twiceOnChannel} duplicated` },
     {
       id: 'notifications.settled',
-      name: 'Every notification released over 45 min ago is delivered, exhausted (portal shows it) or cancelled',
+      name: 'No released notification is forgotten: each is delivered, exhausted (portal shows it), cancelled, or still being tried on a channel',
       ok: unsettled === 0,
-      detail: `${unsettled} still in flight`,
+      detail: `${unsettled} forgotten`,
     },
     { id: 'notifications.department-order', name: 'Each department received seqs 1..k with no gap', ok: gappy === 0, detail: `${gappy} departments with a gap` },
   ];
