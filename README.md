@@ -3,7 +3,11 @@
 The platform that takes the Saptagiri State Recruitment Board's written exam from application to final selection: fees, centre allocation, admit cards, answer-sheet scanning, scoring, answer-key objections, result publication and notifications, built so that last year's failures (double charges, overfilled centres, stale admit cards, a revised key applied to two shifts of three, a results site that fell over, triple and missing SMS) cannot happen again.
 
 - **Live URL:** not deployed (per the hiring team's update, the platform runs locally).
-- **Walkthrough video:** _link to be added_
+- **Walkthrough video (2:52):** https://drive.google.com/file/d/1JK2m7hdZg6AR_mstm4aXap4zPeJMdxxo/view?usp=sharing
+
+  Recorded from the local run. Chapters: **0:00** architecture (services, events, outbox, queues, workers, simulators) · **0:30** sign-in and the controller's consoles (allocation re-run, centre cancellation) · **0:57** scenario 4 live: admit-card worker killed mid-run, restarted, 10,001 cards with 0 gaps and 0 duplicates · **1:20** all 33 invariant checks hold; queues and dead letters · **1:30** publication, answer keys, invigilator · **1:41** one candidate: applies, pays through Dodo Payments test mode, Finance sees the order, and the payment's trace through FeePaid, registration and every subscriber's queue · **2:18** a seated candidate's admit card, objections, result and messages · **2:42** public result lookup · **2:46** all 18 scenarios pass.
+
+  Two honest differences from the brief's outline: about 40 seconds show staff screens (sign-in, controller, publication, answer keys, invigilator), and the candidate who applies on camera is followed through her payment's events and queues, while the later stages (admit card, result) are shown on a seeded candidate who has been through the whole exam.
 
 ## Run it (only Docker is needed)
 
