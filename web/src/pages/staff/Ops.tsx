@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, lastFailedTraceId } from '../../api';
 import { useAction, usePoll, useTick } from '../../hooks';
 import { arr, clockTime, dateOnly, dateTime, duration, humanize, num, pick, toLocalInput } from '../../fmt';
-import { Cross, Field, Panel, Problem, Section, Stamp, Table, Tick, Updated } from '../../ui';
+import { Field, Icon, Panel, Problem, Section, Stamp, Table, Updated, type Tone } from '../../ui';
 
 /* ---------- 1. clock ---------- */
 
@@ -25,23 +25,27 @@ function ClockPanel() {
   const state = !c ? '' : frozen ? `Frozen. Every service sees this exact instant.` : Math.abs(offset) < 2000 ? 'Running on real time.' : `Running, ${duration(offset)} ${offset > 0 ? 'ahead of' : 'behind'} real time.`;
 
   return (
-    <Section n={1} title="System clock" className="col" tools={<Updated at={clock.at} />}>
+    <Section id="clock" icon="clock" title="System clock" tools={c ? (frozen ? <Stamp tone="warn">Frozen</Stamp> : Math.abs(offset) < 2000 ? <Stamp tone="ok">Real time</Stamp> : <Stamp tone="info">Shifted</Stamp>) : undefined}>
       <Panel state={clock} what="The system clock">
         {() => (
           <>
             <div className="bigclock" aria-live="off">
-              {nowMs != null ? `${dateOnly(nowMs)} · ${clockTime(nowMs)} IST` : '—'}
+              {nowMs != null ? clockTime(nowMs) : '—'}
+              <small>{nowMs != null ? `${dateOnly(nowMs)}, IST` : ''}</small>
             </div>
             <p className="small muted">{state} Every service reads this clock.</p>
           </>
         )}
       </Panel>
-      <div className="actions tight">
+      <div className="btn-group" role="group" aria-label="Move the clock forward">
         <button type="button" className="btn" disabled={act.busy} onClick={() => act.run({ action: 'advance', ms: 60_000 })}>+1 minute</button>
         <button type="button" className="btn" disabled={act.busy} onClick={() => act.run({ action: 'advance', ms: 3_600_000 })}>+1 hour</button>
         <button type="button" className="btn" disabled={act.busy} onClick={() => act.run({ action: 'advance', ms: 86_400_000 })}>+1 day</button>
+      </div>
+      <div className="actions tight">
         <button type="button" className="btn" disabled={act.busy} onClick={() => act.run({ action: frozen ? 'unfreeze' : 'freeze' })}>{frozen ? 'Unfreeze' : 'Freeze'}</button>
         <button type="button" className="btn" disabled={act.busy} onClick={() => act.run({ action: 'reset' })}>Back to real time</button>
+        <Updated at={clock.at} />
       </div>
       <form
         className="inline-form"
@@ -53,7 +57,7 @@ function ClockPanel() {
         <Field label="Set the clock to" htmlFor="clock-set">
           <input id="clock-set" type="datetime-local" step={1} className="mono" value={when} onChange={(e) => setWhen(e.target.value)} />
         </Field>
-        <button type="submit" className="btn" disabled={act.busy || !when}>Set</button>
+        <button type="submit" className="btn primary" disabled={act.busy || !when}>Set</button>
       </form>
       <Problem error={act.error} what="The clock change" />
     </Section>
@@ -70,14 +74,15 @@ function Invariants() {
   const failing = all.filter((r) => r.ok === false);
   return (
     <Section
-      n={2}
+      id="invariants"
+      icon="shield"
       title="Invariants"
-      className="col-2"
       tools={
         <>
           {d?.checkedAt && <span className="small muted">Checked <span className="mono">{clockTime(d.checkedAt)}</span></span>}
           {d && (failing.length ? <Stamp tone="danger">{failing.length} failing</Stamp> : <Stamp tone="ok">All hold</Stamp>)}
-          <button type="button" className="btn" onClick={() => inv.reload()} disabled={inv.loading}>
+          <button type="button" className="btn sm" onClick={() => inv.reload()} disabled={inv.loading}>
+            <Icon name="refresh" size={16} />
             {inv.loading ? 'Checking…' : 'Check now'}
           </button>
         </>
@@ -88,24 +93,21 @@ function Invariants() {
           all.length === 0 ? (
             <p className="small muted">No service reported any check.</p>
           ) : (
-            <ol className="ruled checks inv-grid">
+            <ul className="ruled checks inv-grid">
               {all.map((r, i) => (
                 <li key={`${r.service}:${r.id ?? i}`}>
-                  {r.ok ? <Tick label="Holds" /> : <Cross label="Fails" />}
-                  <span className="mono small muted" style={{ minWidth: 22 }}>{i + 1}</span>
-                  <span>
-                    {r.name ?? humanize(r.id)} <span className="mono small muted">{r.service}</span>
-                    {!r.ok && r.detail && (
-                      <>
-                        <br />
-                        <span className="small tone-danger">{String(r.detail)}</span>
-                      </>
-                    )}
-                    {r.ok && r.detail && typeof r.detail === 'string' && r.detail.length < 60 && <span className="small muted"> ({r.detail})</span>}
+                  <span className="stack" style={{ gap: 2, flex: 1 }}>
+                    <span>{r.name ?? humanize(r.id)}</span>
+                    <span className="small muted">
+                      <span className="mono">{r.service}</span>
+                      {r.ok && r.detail && typeof r.detail === 'string' && r.detail.length < 60 ? ` · ${r.detail}` : ''}
+                    </span>
+                    {!r.ok && r.detail && <span className="small tone-danger">{String(r.detail)}</span>}
                   </span>
+                  {r.ok ? <Stamp tone="ok" small>Holds</Stamp> : <Stamp tone="danger" small>Fails</Stamp>}
                 </li>
               ))}
-            </ol>
+            </ul>
           )
         }
       </Panel>
@@ -129,6 +131,15 @@ const queueNotes: Record<string, string> = {
   'ev.notifications': 'Events that create messages',
 };
 
+/** One word for a queue's health, from its counts. */
+function queueState(r: any): [Tone, string] {
+  if (Number(r.paused) > 0) return ['warn', 'Paused'];
+  if (Number(r.failed) > 0) return ['danger', 'Dead letters'];
+  if (Number(r.delayed) > 0) return ['warn', 'Retrying'];
+  if (Number(r.active) > 0 || Number(r.waiting) > 0 || Number(r.prioritized) > 0) return ['info', 'Working'];
+  return ['ok', 'Clear'];
+}
+
 function Queues() {
   const queues = usePoll(() => api('ops', '/queues'), 3000);
   const dead = usePoll(() => api('ops', '/dead-letters'), 10000);
@@ -141,7 +152,7 @@ function Queues() {
   const deadList: any[] = arr(dead.data, 'deadLetters');
   return (
     <>
-      <Section n={3} title="Queues" tools={<Updated at={queues.at} />}>
+      <Section id="queues" icon="layers" title="Queues" tools={<Updated at={queues.at} />}>
         <Panel state={queues} what="Queue depths">
           {(d) => (
             <Table
@@ -150,19 +161,20 @@ function Queues() {
               rowKey={(r: any) => r.name}
               columns={[
                 { key: 'name', label: 'Queue', mono: true },
+                { key: 'state', label: 'State', render: (r: any) => { const [tone, text] = queueState(r); return <Stamp tone={tone} small>{text}</Stamp>; } },
                 { key: 'waiting', label: 'Waiting', num: true, render: (r: any) => num(Number(r.waiting ?? 0) + Number(r.prioritized ?? 0)) },
                 { key: 'active', label: 'Active', num: true, render: (r: any) => num(r.active ?? 0) },
-                { key: 'delayed', label: 'Delayed', num: true, render: (r: any) => <span className={Number(r.delayed) > 0 ? 'tone-warn strong' : undefined}>{num(r.delayed ?? 0)}</span> },
-                { key: 'failed', label: 'Dead letters', num: true, render: (r: any) => <span className={Number(r.failed) > 0 ? 'tone-danger strong' : undefined}>{num(r.failed ?? 0)}</span> },
+                { key: 'delayed', label: 'Delayed', num: true, render: (r: any) => <span className={Number(r.delayed) > 0 ? 'tone-warn strong' : 'muted'}>{num(r.delayed ?? 0)}</span> },
+                { key: 'failed', label: 'Dead letters', num: true, render: (r: any) => <span className={Number(r.failed) > 0 ? 'tone-danger strong' : 'muted'}>{num(r.failed ?? 0)}</span> },
                 { key: 'workers', label: 'Workers', num: true, render: (r: any) => num(r.workers ?? 0) },
-                { key: 'note', label: 'Note', render: (r: any) => <span className="muted">{Number(r.paused) > 0 ? 'Paused. ' : ''}{queueNotes[r.name] ?? (String(r.name).startsWith('ev.') ? 'Events for this service' : '')}</span> },
+                { key: 'note', label: 'Note', render: (r: any) => <span className="small muted">{Number(r.paused) > 0 ? 'Paused. ' : ''}{queueNotes[r.name] ?? (String(r.name).startsWith('ev.') ? 'Events for this service' : '')}</span> },
               ]}
             />
           )}
         </Panel>
       </Section>
 
-      <Section n={4} title="Dead letters" tools={<Updated at={dead.at} />}>
+      <Section id="dead-letters" icon="mail" title="Dead letters" tools={<><Updated at={dead.at} />{dead.data ? (deadList.length ? <Stamp tone="danger">{deadList.length} waiting</Stamp> : <Stamp tone="ok">None</Stamp>) : null}</>}>
         <Problem error={retry.error} what="The retry" />
         <Panel state={dead} what="Dead letters">
           {() => (
@@ -183,6 +195,7 @@ function Queues() {
                   label: <span className="visually-hidden">Action</span>,
                   render: (r: any) => (
                     <button type="button" className="btn sm" disabled={retry.busy} onClick={() => retry.run(String(r.queue), String(r.id))} aria-label={`Retry job ${r.id} on ${r.queue}`}>
+                      <Icon name="refresh" size={15} />
                       Retry
                     </button>
                   ),
@@ -261,9 +274,9 @@ function Faults() {
   const extra = Object.keys(current).filter((c) => !known.has(c));
   const groups = [...presets, ...extra.map((c) => ({ component: c, label: c, keys: [] as Preset[] }))];
   return (
-    <Section n={5} title="Fault switches" tools={<span className="small muted">The scenario runner sets these too, from a seed</span>}>
+    <Section id="faults" icon="toggle" title="Fault switches" tools={<span className="small muted">The scenario runner sets these too, from a seed</span>}>
       {faults.error && !faults.data && <Problem error={faults.error} what="Current fault switches" />}
-      <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
         {groups.map((g) => (
           <FaultGroup key={g.component} component={g.component} label={g.label} keys={g.keys} values={current[g.component] ?? {}} onChanged={faults.reload} />
         ))}
@@ -288,40 +301,63 @@ function FaultGroup({ component, label, keys, values, onChanged }: { component: 
   });
   const allKeys = [...keys.map((k) => k.key), ...Object.keys(values).filter((k) => !keys.some((p) => p.key === k))];
   const anyOn = Object.keys(values).length > 0;
+  const onCount = Object.keys(values).length;
   return (
-    <fieldset>
-      <legend>
-        {label} <span className="mono" style={{ textTransform: 'none', letterSpacing: 0 }}>{component !== label ? `· ${component}` : ''}</span>
-      </legend>
-      <div className="stack tight" style={{ paddingTop: 6 }}>
+    <fieldset className="fault">
+      <legend className="visually-hidden">{label}</legend>
+      <div className="fault-head" aria-hidden="true">
+        <div className="stack" style={{ gap: 0 }}>
+          <strong>{label}</strong>
+          {component !== label && <span className="mono small muted">{component}</span>}
+        </div>
+        {anyOn ? <Stamp tone="warn" small>{onCount} on</Stamp> : <Stamp tone="neutral" small>All off</Stamp>}
+      </div>
+      <div className="fault-rows">
         {allKeys.map((k) => {
           const p = keys.find((x) => x.key === k);
           const on = values[k] !== undefined;
           const id = `f-${component}-${k}`;
           const val = draft[k] ?? (on ? String(values[k]) : String(p?.value ?? ''));
+          // Switches that only turn on carry `true`; the rest also need a value.
+          const flag = p ? typeof p.value === 'boolean' : typeof values[k] === 'boolean';
+          const numeric = p ? typeof p.value === 'number' : typeof values[k] === 'number';
+          const changed = on && val.trim() !== '' && val !== String(values[k]);
           return (
-            <div key={k} className="stack tight" style={{ borderBottom: '1px solid var(--rule)', paddingBottom: 8 }}>
-              <label htmlFor={id} className="small">
-                <span className="mono strong">{k}</span>
-                {p && <span className="muted"> · {p.label}</span>}{' '}
-                {on ? <Stamp tone="warn" small>on: {String(values[k])}</Stamp> : <Stamp tone="neutral" small>off</Stamp>}
-              </label>
-              <div className="actions tight">
-                <input id={id} type="text" className="mono" style={{ width: 110, minHeight: 36, flex: '0 0 auto' }} value={val} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
-                <button type="button" className="btn sm" disabled={set.busy || val.trim() === ''} onClick={() => set.run({ [k]: parseValue(val) })}>
-                  {on ? 'Update' : 'Turn on'}
-                </button>
-                {on && (
-                  <button type="button" className="btn sm" disabled={set.busy} onClick={() => set.run({ [k]: null })}>
-                    Turn off
-                  </button>
-                )}
+            <div key={k} className="fault-row">
+              <div className="fault-row-main">
+                <label htmlFor={`${id}-sw`} className="fault-name">
+                  <span>{p ? p.label : <span className="mono">{k}</span>}</span>
+                  {p && <span className="mono small muted">{k}</span>}
+                </label>
+                <input
+                  id={`${id}-sw`}
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  checked={on}
+                  disabled={set.busy || (!on && !flag && val.trim() === '')}
+                  onChange={() => set.run(on ? { [k]: null } : { [k]: flag && val.trim() === '' ? true : parseValue(val) })}
+                />
               </div>
+              {!flag && (
+                <div className="actions tight">
+                  <label className="visually-hidden" htmlFor={id}>
+                    Value for {p ? p.label : k}
+                  </label>
+                  <input id={id} type={numeric ? 'number' : 'text'} step="any" className="mono" style={{ width: 130, height: 36, flex: '0 0 auto' }} value={val} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                  {on && (
+                    <button type="button" className="btn sm" disabled={set.busy || !changed} onClick={() => set.run({ [k]: parseValue(val) })}>
+                      Update
+                    </button>
+                  )}
+                  {on && <span className="small tone-warn">Now {String(values[k])}</span>}
+                </div>
+              )}
             </div>
           );
         })}
         <form
-          className="actions tight"
+          className="actions tight fault-row"
           onSubmit={(e) => {
             e.preventDefault();
             if (!newKey.trim()) return;
@@ -332,9 +368,9 @@ function FaultGroup({ component, label, keys, values, onChanged }: { component: 
           }}
         >
           <label className="visually-hidden" htmlFor={`fk-${component}`}>Other key for {component}</label>
-          <input id={`fk-${component}`} type="text" className="mono" placeholder="other key" style={{ width: 120, minHeight: 36, flex: '0 0 auto' }} value={newKey} onChange={(e) => setNewKey(e.target.value)} />
+          <input id={`fk-${component}`} type="text" className="mono" placeholder="other key" style={{ width: 130, height: 36, flex: '1 1 110px' }} value={newKey} onChange={(e) => setNewKey(e.target.value)} />
           <label className="visually-hidden" htmlFor={`fv-${component}`}>Value</label>
-          <input id={`fv-${component}`} type="text" className="mono" placeholder="value" style={{ width: 90, minHeight: 36, flex: '0 0 auto' }} value={newVal} onChange={(e) => setNewVal(e.target.value)} />
+          <input id={`fv-${component}`} type="text" className="mono" placeholder="value" style={{ width: 90, height: 36, flex: '1 1 80px' }} value={newVal} onChange={(e) => setNewVal(e.target.value)} />
           <button type="submit" className="btn sm" disabled={!newKey.trim() || set.busy}>Set</button>
         </form>
         {anyOn && (
@@ -359,7 +395,8 @@ function Traces() {
   const t0 = spans.length ? new Date(spans[0].at).getTime() : 0;
   return (
     <Section
-      n={6}
+      id="trace"
+      icon="route"
       title="Trace"
       tools={
         <form
@@ -370,8 +407,8 @@ function Traces() {
           }}
         >
           <label htmlFor="tid" className="caps">Trace ID</label>
-          <input id="tid" type="text" className="mono" style={{ width: 220 }} value={id} onChange={(e) => setId(e.target.value)} placeholder="tr_…" />
-          <button type="submit" className="btn" disabled={!id.trim() || trace.busy}>{trace.busy ? 'Loading…' : 'Show'}</button>
+          <input id="tid" type="text" className="mono" style={{ width: 240, height: 36 }} value={id} onChange={(e) => setId(e.target.value)} placeholder="tr_…" />
+          <button type="submit" className="btn sm primary" disabled={!id.trim() || trace.busy}>{trace.busy ? 'Loading…' : 'Show'}</button>
           <button type="button" className="btn sm" onClick={() => setId(lastFailedTraceId() ?? '')} title="Trace id of the last request that failed in this browser">
             Last failure
           </button>
@@ -380,7 +417,10 @@ function Traces() {
     >
       <Problem error={trace.error} what="The trace" />
       {trace.result === undefined ? (
-        <p className="small muted">Every error message on these pages shows a trace id. Paste one here to follow the request through every service, queue and worker.</p>
+        <p className="note" style={{ display: 'flex', gap: 10 }}>
+          <Icon name="info" size={18} />
+          <span>Every error message on these pages shows a trace id. Paste one here to follow the request through every service, queue and worker.</span>
+        </p>
       ) : (
         <Table
           rows={spans}
@@ -389,7 +429,7 @@ function Traces() {
           rowKey={(_, i) => String(i)}
           columns={[
             { key: 'at', label: 'After', mono: true, render: (s: any) => duration(new Date(s.at).getTime() - t0).replace(/^0 ms$/, '0 ms') },
-            { key: 'service', label: 'Service', mono: true },
+            { key: 'service', label: 'Service', render: (s: any) => <span className="chip">{s.service}</span> },
             {
               key: 'name',
               label: 'What happened',
@@ -415,11 +455,11 @@ function Traces() {
 function Alerts() {
   const alerts = usePoll(() => api('ops', '/alerts'), 10000);
   return (
-    <Section n={7} title="Alerts" tools={<Updated at={alerts.at} />}>
+    <Section id="alerts" icon="alert" title="Alerts" tools={<Updated at={alerts.at} />}>
       <Panel state={alerts} what="Alerts">
         {(d) => {
           const list: any[] = arr(d, 'alerts');
-          if (!list.length) return <p className="small muted">No alerts.</p>;
+          if (!list.length) return <p className="small muted">No alerts. Disarmed revisions, stuck payments and failing invariants show up here.</p>;
           return (
             <ul className="ruled log">
               {list.slice(0, 50).map((a, i) => {
@@ -427,10 +467,10 @@ function Alerts() {
                 return (
                   <li key={i}>
                     <span className="at">{clockTime(pick(a, 'at'))}</span>
-                    <span>
-                      {a.kind && <><Stamp small tone="warn">{humanize(a.kind)}</Stamp> </>}
-                      {pick(a, 'message') ?? ''}
-                      {extra.length > 0 && <span className="mono small muted break"> {extra.map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' ')}</span>}
+                    <span className="stack" style={{ gap: 4 }}>
+                      {a.kind && <span><Stamp small tone="warn">{humanize(a.kind)}</Stamp></span>}
+                      <span>{pick(a, 'message') ?? ''}</span>
+                      {extra.length > 0 && <span className="mono small muted break">{extra.map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' ')}</span>}
                     </span>
                   </li>
                 );
@@ -445,16 +485,21 @@ function Alerts() {
 
 export function OpsPage() {
   return (
-    <main id="main" className="wrap wide page" style={{ gap: 32 }}>
-      <h1>Operations</h1>
-      <div className="row stretch">
-        <ClockPanel />
-        <Invariants />
+    <main id="main" className="page">
+      <div className="page-head">
+        <div>
+          <h1>Operations</h1>
+          <p className="meta">The shared clock, queues, fault switches and the checks that must always hold.</p>
+        </div>
       </div>
+      <div className="grid-main wide-right">
+        <ClockPanel />
+        <Alerts />
+      </div>
+      <Invariants />
       <Queues />
       <Faults />
       <Traces />
-      <Alerts />
     </main>
   );
 }

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import { useAction } from '../../hooks';
 import { departments, districts } from '../../reference';
-import { Field, Problem } from '../../ui';
+import { Field, Icon, Problem } from '../../ui';
 
 const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml'];
 const MAX_PHOTO = 1024 * 1024;
@@ -202,12 +202,15 @@ export function ApplyForm({ onDone }: { onDone: () => void }) {
 
       {problems.length > 0 && (
         <div className="problem" role="alert">
-          <strong>Please fix these first:</strong>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
+          <Icon name="alert" size={18} />
+          <div className="problem-body">
+            <strong>Please fix these first:</strong>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
       <Problem error={submit.error} what="The application" />

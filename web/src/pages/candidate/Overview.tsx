@@ -4,7 +4,7 @@ import { api, apiResponse, useSession } from '../../api';
 import { useAction, useLoad, usePoll, type Loaded } from '../../hooks';
 import { arr, clockTime, dateOnly, dateTime, dec, humanize, notPublishedText, num, pct, pick, rupees, yesNo } from '../../fmt';
 import { departmentName, districtName, EXAM_FEE, OBJECTION_FEE, QUESTIONS, reportingTime, shiftText, shifts } from '../../reference';
-import { DL, Field, Panel, Problem, Progress, Section, Stamp, StatusStamp } from '../../ui';
+import { DL, Field, Icon, IconTile, Panel, Problem, Progress, Section, Stamp, StatusStamp, type IconName } from '../../ui';
 import { ApplyForm, PhotoInput, type Photo } from './ApplyForm';
 
 /* payments: an order is CREATED → PENDING (an attempt is out) → PAID; FAILED can be paid again. */
@@ -68,39 +68,56 @@ export function CandidateOverview() {
   const a: any = app.data;
   const noApplication = app.error?.status === 404;
 
+  const name = pick(a, 'name');
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
-        <div>
-          <h1>Your exam, step by step</h1>
-          <p className="meta mono">
-            Application {pick(a, 'candidateId') ?? session?.candidateId ?? '—'}
-            {seat.data ? ` · Roll no ${pick(seat.data, 'candidateId') ?? session?.candidateId}` : ''}
-          </p>
+        <div className="stack tight">
+          <h1>{name ? `Welcome, ${name}` : 'Welcome'}</h1>
+          <div className="title-line">
+            <span className="chip">
+              <span className="visually-hidden">Application number </span>
+              {pick(a, 'candidateId') ?? session?.candidateId ?? '—'}
+            </span>
+            {seat.data && (
+              <span className="small muted">
+                Roll no <span className="chip">{pick(seat.data, 'candidateId') ?? session?.candidateId}</span>
+              </span>
+            )}
+          </div>
         </div>
-        <p className="small muted">
-          Need help? Helpdesk <span className="mono">1800-000-0000</span> (demo)
+        <p className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Icon name="phone" size={16} />
+          <span>
+            Helpdesk <span className="tnum strong">1800-000-0000</span> (demo)
+          </span>
         </p>
       </div>
 
       <Journey app={a} feeOrders={feeOrders} seat={seat} card={card.data} objections={arr(objections.data, 'objections')} result={result} />
 
-      <Section n={1} title="Application" id="application" tools={a && <StatusStamp status={pick(a, 'status')} small={false} />}>
-        {noApplication ? <ApplyForm onDone={app.reload} /> : <Panel state={app} what="Your application">{(d) => <ApplicationView a={d} onChanged={app.reload} />}</Panel>}
-      </Section>
-
-      {!noApplication && (
+      {noApplication ? (
+        <Section title="Application" id="application" icon="file">
+          <ApplyForm onDone={app.reload} />
+        </Section>
+      ) : (
         <>
-          <div className="row stretch">
+          <div className="grid stretch">
             <FeeSection app={a} orders={orders} feeOrders={feeOrders} />
             <CardSection card={card} seat={seat} />
             <ResultSummary result={result} />
           </div>
 
-          <div className="row">
+          <div className="grid-main">
             <ObjectionsSection objections={objections} orders={orderList} reloadOrders={orders.reload} />
             <MessagesSection messages={messages} />
           </div>
+
+          <Section title="Application details" id="application" icon="file" tools={a && <StatusStamp status={pick(a, 'status')} small={false} />}>
+            <Panel state={app} what="Your application">
+              {(d) => <ApplicationView a={d} onChanged={app.reload} />}
+            </Panel>
+          </Section>
         </>
       )}
     </main>
@@ -128,29 +145,31 @@ function Journey({ app, feeOrders, seat, card, objections, result }: { app: any;
   ];
   const current = steps.findIndex((x) => !x.done);
   return (
-    <ol className="steps" aria-label="Progress">
-      {steps.map((st, i) => {
-        const cls = st.done ? 'done' : i === current ? 'current' : 'todo';
-        return (
-          <li key={st.label} className={cls} aria-current={i === current ? 'step' : undefined}>
-            <span className="n">
-              {String(i + 1).padStart(2, '0')}
-              {st.done ? (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-label="done" role="img">
-                  <path d="M5 12l5 5L20 7" />
-                </svg>
-              ) : i === current ? (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-label="next" role="img">
-                  <path d="M5 12h12M13 7l5 5-5 5" />
-                </svg>
-              ) : null}
-            </span>
-            <strong>{st.label}</strong>
-            <span className={`d${st.mono ? ' mono' : ''}`}>{st.detail}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <section className="card" aria-labelledby="journey-h">
+      <div className="sec-head">
+        <h2 id="journey-h">Your exam, step by step</h2>
+        {current >= 0 ? <Stamp tone="info">Next: {steps[current].label}</Stamp> : <Stamp tone="ok">Every step done</Stamp>}
+      </div>
+      <ol className="stepper" aria-label="Progress">
+        {steps.map((st, i) => {
+          const cls = st.done ? 'done' : i === current ? 'current' : 'todo';
+          const lineIn = i > 0 && steps[i - 1].done && st.done;
+          const lineOut = st.done && !!steps[i + 1]?.done;
+          return (
+            <li key={st.label} className={`${cls}${lineIn ? ' line-done' : ''}${lineOut ? ' out-done' : ''}`} aria-current={i === current ? 'step' : undefined}>
+              <span className="step-dot" aria-hidden="true">
+                {st.done ? <Icon name="check" size={16} strokeWidth={2.75} /> : i + 1}
+              </span>
+              <span className="step-label">
+                {st.label}
+                <span className="visually-hidden">{st.done ? ': done' : i === current ? ': next step' : ': not yet'}</span>
+              </span>
+              <span className="step-detail">{st.detail}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -164,24 +183,24 @@ function ApplicationView({ a, onChanged }: { a: any; onChanged: () => void }) {
   const depts: string[] = arr(a, 'deptPrefs');
   const needs = [a.needsGroundFloor && 'ground floor', a.needsScribe && 'scribe'].filter(Boolean).join(', ');
   return (
-    <div className="row">
-      <div className="col-2">
+    <div className="grid-main">
+      <div>
         <DL
           rows={[
             ['Application', <span className="mono">{pick(a, 'candidateId')}</span>],
             ['Name', pick(a, 'name')],
-            ['Date of birth', <span className="mono">{pick(a, 'dob')}</span>],
-            ['Mobile', <span className="mono">{pick(a, 'phone')}{a.hasWhatsapp ? ' · WhatsApp' : ''}</span>],
-            ['Districts', prefs.length ? prefs.map((d, i) => `${i + 1}. ${districtName(d)}`).join(' · ') : '—'],
+            ['Date of birth', <span className="tnum">{pick(a, 'dob')}</span>],
+            ['Mobile', <span className="tnum">{pick(a, 'phone')}{a.hasWhatsapp ? ', also on WhatsApp' : ''}</span>],
+            ['Districts', prefs.length ? prefs.map((d, i) => `${i + 1}. ${districtName(d)}`).join(', ') : '—'],
             ['Departments', depts.length ? depts.map((d) => departmentName(d)).join('; ') : '—'],
             ['Needs', needs || 'None'],
             ['Fee waiver', yesNo(a.waiverEligible)],
-            ['Submitted', <span className="mono">{dateTime(pick(a, 'submittedAt'))}</span>],
+            ['Submitted', <span>{dateTime(pick(a, 'submittedAt'))} IST</span>],
           ]}
         />
       </div>
-      <div className="col stack">
-        <div className="actions">
+      <div className="box stack">
+        <div className="actions" style={{ alignItems: 'flex-end' }}>
           {photo.data && pick(photo.data, 'url') ? (
             <img className="photo" src={pick(photo.data, 'url')} alt={`Your photo, version ${pick(photo.data, 'version') ?? pick(a, 'photoVersion') ?? 1}`} />
           ) : (
@@ -248,7 +267,7 @@ function FeeSection({ app, orders, feeOrders }: { app: any; orders: Loaded<any>;
   const stamp = waived ? (
     <Stamp tone="ok">Fee waived</Stamp>
   ) : paid ? (
-    <Stamp tone="ok">{rupees(paid, EXAM_FEE)} · paid once</Stamp>
+    <Stamp tone="ok">Paid {rupees(paid, EXAM_FEE)}</Stamp>
   ) : processing ? (
     <Stamp tone="warn">Processing</Stamp>
   ) : st === 'FAILED' ? (
@@ -258,7 +277,7 @@ function FeeSection({ app, orders, feeOrders }: { app: any; orders: Loaded<any>;
   );
 
   return (
-    <Section n={2} title="Exam fee" id="fee" className="col" tools={stamp}>
+    <Section title="Exam fee" id="fee" icon="rupee" tools={stamp}>
       {waived ? (
         <p>You said you are eligible for a fee waiver, so there is nothing to pay. Your application is confirmed without a fee.</p>
       ) : (
@@ -296,8 +315,8 @@ function FeeSection({ app, orders, feeOrders }: { app: any; orders: Loaded<any>;
               )}
               {latest && (
                 <p className="small muted">
-                  Order <span className="mono" style={{ color: 'var(--ink)' }}>{orderId(latest)}</span>
-                  {paid && pick(paid, 'paidAt') ? <> · paid {dateTime(pick(paid, 'paidAt'))}</> : null}
+                  Order <span className="chip">{orderId(latest)}</span>
+                  {paid && pick(paid, 'paidAt') ? <> paid {dateTime(pick(paid, 'paidAt'))}</> : null}
                 </p>
               )}
               <Problem error={pay.error} what="The payment" />
@@ -331,16 +350,16 @@ function CardSection({ card, seat }: { card: Loaded<any>; seat: Loaded<any> }) {
   const replaced = history.find((h) => Number(h.version) === version - 1);
   const replacing = pick(c, 'replacing');
   const stamp =
-    kind === 'ready' ? <Stamp tone="ok">Ready · version {version || 1}</Stamp> : kind === 'queued' ? <Stamp tone="neutral">Being generated</Stamp> : kind === 'replacing' ? <Stamp tone="warn">Being replaced</Stamp> : c ? <Stamp tone="neutral">Not issued yet</Stamp> : null;
+    kind === 'ready' ? <Stamp tone="ok">Ready, version {version || 1}</Stamp> : kind === 'queued' ? <Stamp tone="info">Being generated</Stamp> : kind === 'replacing' ? <Stamp tone="warn">Being replaced</Stamp> : c ? <Stamp tone="neutral">Not issued yet</Stamp> : null;
 
   return (
-    <Section n={3} title="Admit card" id="card" className="col" tools={stamp}>
+    <Section title="Admit card" id="card" icon="card" tools={stamp}>
       <Panel state={card} what="Your admit card">
         {() => (
           <div className="stack">
             {kind === 'ready' && <CardDL c={c} seat={seat} />}
             {kind === 'ready' && version > 1 && (
-              <p className="note">
+              <p className="note info">
                 Version {version - 1} was replaced{replaced?.revokedAt ? ` on ${dateOnly(replaced.revokedAt)}` : ''}
                 {replaced?.revokeReason ? ` (${humanize(replaced.revokeReason).toLowerCase()})` : ''}. Its QR code now shows as invalid if anyone scans it.
               </p>
@@ -358,12 +377,12 @@ function CardSection({ card, seat }: { card: Loaded<any>; seat: Loaded<any> }) {
                 {total != null && (
                   <>
                     <Progress value={pct(done, total)} label="Cards generated" />
-                    <p className="mono small muted">
+                    <p className="small muted tnum">
                       {num(done)} of {num(total)} cards generated
                     </p>
                   </>
                 )}
-                {kind === 'replacing' && <p className="note">The new version is prepared ahead of everything else, usually in under 2 minutes. The old version will be refused at the gate.</p>}
+                {kind === 'replacing' && <p className="note info">The new version is prepared ahead of everything else, usually in under 2 minutes. The old version will be refused at the gate.</p>}
                 <p className="small muted">This page updates by itself. You don't need to refresh.</p>
               </>
             )}
@@ -372,7 +391,9 @@ function CardSection({ card, seat }: { card: Loaded<any>; seat: Loaded<any> }) {
               <div className="actions">
                 {url ? (
                   <a className="btn primary" href={url} target="_blank" rel="noopener noreferrer">
-                    Download admit card (PDF)
+                    <Icon name="download" size={18} />
+                    Download admit card
+                    <span className="visually-hidden"> (PDF, opens in a new tab)</span>
                   </a>
                 ) : (
                   <span className="small muted">Download link not available right now.</span>
@@ -397,10 +418,10 @@ function CardDL({ c, seat }: { c: any; seat: Loaded<any> }) {
   return (
     <DL
       rows={[
-        ['Centre', <><span className="mono">{centreId ?? '—'}</span>{centreName ? ` · ${centreName}` : ''}</>],
+        ['Centre', <span className="stack" style={{ gap: 2 }}><span>{centreName ?? '—'}</span>{centreId ? <span className="mono small muted">{centreId}</span> : null}</span>],
         ['Shift', shiftText(shiftId)],
-        ['Report by', <span className="mono">{pick(c, 'reportingTime') ?? reportingTime(shiftId)}</span>],
-        ['Seat', <>Room <span className="mono">{pick(c, 'room') ?? pick(s, 'room') ?? '—'}</span>, seat <span className="mono">{pick(c, 'seatNo') ?? pick(s, 'seatNo') ?? '—'}</span>{gf ? ' · ground floor' : ''}</>],
+        ['Report by', <span className="tnum strong">{pick(c, 'reportingTime') ?? reportingTime(shiftId)}</span>],
+        ['Seat', <>Room <strong className="tnum">{pick(c, 'room') ?? pick(s, 'room') ?? '—'}</strong>, seat <strong className="tnum">{pick(c, 'seatNo') ?? pick(s, 'seatNo') ?? '—'}</strong>{gf ? ', ground floor' : ''}</>],
       ]}
     />
   );
@@ -415,40 +436,47 @@ function ResultSummary({ result }: { result: Loaded<any> }) {
   const history: any[] = arr(r, 'history');
   const prev = history.length > 1 ? history[history.length - 2] : null;
   return (
-    <Section n={4} title="Result" className="col" tools={rev != null ? <Stamp>Revision {rev}</Stamp> : undefined}>
+    <Section title="Result" icon="award" tools={rev != null ? <Stamp tone="info">Revision {rev}</Stamp> : undefined}>
       <Panel state={result} what="Your result" notFound={(e) => <p>{notPublishedText(e)} You will also get an SMS at the published minute.</p>}>
         {() => (
-          <div className="stack">
+          <>
             <div className="figs">
               <div className="fig">
                 <div className="v">{dec(pick(r, 'normalised'))}</div>
-                <div className="caps">normalised marks</div>
+                <div className="caps">Normalised marks</div>
               </div>
               <div className="fig">
                 <div className="v">{num(pick(r, 'rank'))}</div>
-                <div className="caps">rank</div>
+                <div className="caps">Rank</div>
               </div>
             </div>
             {sel ? (
-              <p className="boxed tone-ok">
-                <strong className="caps tone-ok">Selected:</strong> {departmentName(sel)}
+              <p className="title-line">
+                <Stamp tone="ok">Selected</Stamp>
+                <span className="strong">{departmentName(sel)}</span>
               </p>
             ) : (
-              <p className="small muted">Not selected in this revision.</p>
+              <p className="title-line">
+                <Stamp tone="neutral">Not selected</Stamp>
+                <span className="small muted">in this revision</span>
+              </p>
             )}
             {prev && Number(prev.normalised) !== Number(pick(r, 'normalised')) && (
-              <p className="small">
+              <p className="small muted">
                 Your marks changed since revision {prev.revisionNo} (
-                <span className="mono">
-                  {dec(prev.normalised)} → {dec(pick(r, 'normalised'))}
+                <span className="tnum strong" style={{ color: 'var(--ink)' }}>
+                  {dec(prev.normalised)} to {dec(pick(r, 'normalised'))}
                 </span>
                 ){pick(r, 'reason') ? ` because ${String(pick(r, 'reason')).replace(/^./, (x) => x.toLowerCase())}` : ''}.
               </p>
             )}
-            <Link to="/candidate/result" className="strong" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start' }}>
-              See exactly how it was worked out
-            </Link>
-          </div>
+            <div className="card-foot" style={{ marginTop: 'auto' }}>
+              <Link to="/candidate/result" className="linkish">
+                See how it was worked out
+                <Icon name="chevron" size={16} />
+              </Link>
+            </div>
+          </>
         )}
       </Panel>
     </Section>
@@ -494,7 +522,7 @@ function ObjectionsSection({ objections, orders, reloadOrders }: { objections: L
   const charged = list.filter((o) => String(o.status) !== 'AWAITING_PAYMENT').length * OBJECTION_FEE;
 
   return (
-    <Section n={5} title="Answer key objections" id="objections" className="col-2">
+    <Section title="Answer key objections" id="objections" icon="flag">
       <Panel state={objections} what="Your objections">
         {() =>
           list.length === 0 ? (
@@ -520,12 +548,12 @@ function ObjectionsSection({ objections, orders, reloadOrders }: { objections: L
                       <tr key={String(pick(o, 'id') ?? i)}>
                         <th scope="row" className="mono">{pick(o, 'questionNo')}</th>
                         <td>{pick(o, 'claim')}</td>
-                        <td className="num mono">{rupees(null, OBJECTION_FEE)}</td>
+                        <td className="num">{rupees(null, OBJECTION_FEE)}</td>
                         <td>
                           {st === 'AWAITING_PAYMENT' ? (
                             <Stamp tone="warn" small>{pending ? 'Payment processing' : 'Fee not paid'}</Stamp>
                           ) : st === 'PAID' ? (
-                            <Stamp tone="neutral" small>With the experts</Stamp>
+                            <Stamp tone="info" small>With the experts</Stamp>
                           ) : st === 'UPHELD' ? (
                             <Stamp tone="ok" small>Upheld</Stamp>
                           ) : st === 'REJECTED' ? (
@@ -559,7 +587,7 @@ function ObjectionsSection({ objections, orders, reloadOrders }: { objections: L
                   <tr>
                     <td>Total</td>
                     <td />
-                    <td className="num mono">{rupees(null, charged)}</td>
+                    <td className="num">{rupees(null, charged)}</td>
                     <td />
                     <td>
                       <span className="mono">{rupees(null, refunded)}</span> refunded
@@ -573,7 +601,7 @@ function ObjectionsSection({ objections, orders, reloadOrders }: { objections: L
       </Panel>
       <Problem error={pay.error} what="The objection payment" />
 
-      <form className="form" onSubmit={onFile} aria-labelledby="obj-new">
+      <form className="form box" onSubmit={onFile} aria-labelledby="obj-new">
         <h3 id="obj-new">File an objection</h3>
         <div className="form-grid">
           <Field label="Question number" htmlFor="obj-q" hint={`1 to ${QUESTIONS}`}>
@@ -598,15 +626,20 @@ function ObjectionsSection({ objections, orders, reloadOrders }: { objections: L
 
 /* ---------- messages ---------- */
 
+const messageIcon = (n: any): IconName => {
+  const kind = String(pick(n, 'kind') ?? '');
+  return kind === 'RESULT' ? 'award' : kind === 'CARD_REISSUED' ? 'card' : kind === 'SELECTION' ? 'landmark' : 'mail';
+};
+
 function MessagesSection({ messages }: { messages: Loaded<any> }) {
   return (
-    <Section n={6} title="Messages sent to you" id="messages" className="col">
+    <Section title="Messages sent to you" id="messages" icon="bell">
       <Panel state={messages} what="Your messages">
         {(d) => {
           const list: any[] = arr(d, 'intents');
-          if (!list.length) return <p className="muted small">No messages yet.</p>;
+          if (!list.length) return <p className="muted small">No messages yet. Result and admit-card news arrives here and by SMS.</p>;
           return (
-            <ul className="ruled roomy">
+            <ul className="msgs">
               {list
                 .slice()
                 .reverse()
@@ -614,20 +647,23 @@ function MessagesSection({ messages }: { messages: Loaded<any> }) {
                   const attempts: any[] = arr(n, 'attempts');
                   return (
                     <li key={String(pick(n, 'id') ?? i)}>
-                      <strong>{intentTitle(n)}</strong>
-                      <span className="muted small">
-                        {attempts.length
-                          ? attempts
-                              .map((t) => {
-                                const ch = String(t.channel) === 'WHATSAPP' ? 'WhatsApp' : String(t.channel ?? '');
-                                const when = t.deliveredAt ?? t.sentAt ?? t.queuedAt;
-                                return `${ch} ${humanize(t.status).toLowerCase()} ${when ? `${dateOnly(when)}, ${clockTime(when, false)}` : ''}`.trim();
-                              })
-                              .join(' · ')
-                          : String(pick(n, 'status')) === 'HELD' || pick(n, 'releaseAt')
-                            ? `Will be sent ${pick(n, 'releaseAt') ? `at ${dateTime(pick(n, 'releaseAt'))}` : 'at the published minute'}`
-                            : humanize(pick(n, 'status'))}
-                      </span>
+                      <IconTile name={messageIcon(n)} />
+                      <div className="stack" style={{ gap: 2 }}>
+                        <strong>{intentTitle(n)}</strong>
+                        <span className="muted small">
+                          {attempts.length
+                            ? attempts
+                                .map((t) => {
+                                  const ch = String(t.channel) === 'WHATSAPP' ? 'WhatsApp' : String(t.channel ?? '');
+                                  const when = t.deliveredAt ?? t.sentAt ?? t.queuedAt;
+                                  return `${ch} ${humanize(t.status).toLowerCase()} ${when ? `${dateOnly(when)}, ${clockTime(when, false)}` : ''}`.trim();
+                                })
+                                .join('; ')
+                            : String(pick(n, 'status')) === 'HELD' || pick(n, 'releaseAt')
+                              ? `Will be sent ${pick(n, 'releaseAt') ? `at ${dateTime(pick(n, 'releaseAt'))}` : 'at the published minute'}`
+                              : humanize(pick(n, 'status'))}
+                        </span>
+                      </div>
                     </li>
                   );
                 })}
@@ -635,7 +671,7 @@ function MessagesSection({ messages }: { messages: Loaded<any> }) {
           );
         }}
       </Panel>
-      <p className="small muted">Each message is sent at most once on each channel. If SMS is not delivered in 10 minutes, it goes on WhatsApp.</p>
+      <p className="hint">Each message is sent at most once on each channel. If SMS is not delivered in 10 minutes, it goes on WhatsApp.</p>
     </Section>
   );
 }

@@ -20,15 +20,15 @@ export function InvigilatorPage() {
   const a: any = attendance.data;
   const rows: any[] = arr(a, 'centreShifts').filter((r: any) => !onlyPending || !r.reported);
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>Invigilator</h1>
           <p className="meta">Scan the QR code with the phone camera, or type the code printed under it.</p>
         </div>
       </div>
-      <div className="row">
-        <Section n={1} title="Check an admit card" className="col">
+      <div className="grid-main wide-right">
+        <Section id="check" icon="scan" title="Check an admit card">
           <form className="form" onSubmit={onSubmit}>
             <Field label="Code under the QR" htmlFor="qr" hint="Or paste the whole link">
               <input id="qr" type="text" className="mono" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
@@ -40,7 +40,7 @@ export function InvigilatorPage() {
             </div>
           </form>
         </Section>
-        <Section n={2} title="Attendance received" className="col-2" tools={<Updated at={attendance.at} />}>
+        <Section id="attendance" icon="users" title="Attendance received" tools={<Updated at={attendance.at} />}>
           <Panel state={attendance} what="Attendance">
             {() => (
               <div className="stack">
@@ -65,8 +65,8 @@ export function InvigilatorPage() {
                     { key: 'district', label: 'District', render: (r: any) => districtName(r.district) },
                     { key: 'shiftId', label: 'Shift', mono: true },
                     { key: 'seated', label: 'Seated', num: true, render: (r: any) => num(r.seated) },
-                    { key: 'present', label: 'Present · absent', num: true, render: (r: any) => (r.reported ? `${num(r.present)} · ${num(r.absent)}` : '—') },
-                    { key: 'reported', label: 'Report', render: (r: any) => (r.reported ? <>seq <span className="mono">{r.centreSeq}</span> · {dateTime(r.receivedAt)}</> : <Stamp tone="warn" small>waiting</Stamp>) },
+                    { key: 'present', label: 'Present / absent', num: true, render: (r: any) => (r.reported ? `${num(r.present)} / ${num(r.absent)}` : '—') },
+                    { key: 'reported', label: 'Report', render: (r: any) => (r.reported ? <span className="title-line" style={{ gap: 6 }}><Stamp tone="ok" small>Received</Stamp><span className="small muted">seq <span className="mono">{r.centreSeq}</span>, {dateTime(r.receivedAt)}</span></span> : <Stamp tone="warn" small>Waiting</Stamp>) },
                   ]}
                 />
               </div>

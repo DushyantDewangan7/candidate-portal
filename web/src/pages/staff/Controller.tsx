@@ -3,18 +3,7 @@ import { api, useSession } from '../../api';
 import { useAction, useLoad, usePoll, type Loaded } from '../../hooks';
 import { arr, dateTime, dec, humanize, num, pct, pick, shortHash, toLocalInput } from '../../fmt';
 import { departments, districtName } from '../../reference';
-import { Data, Field, Kpis, Panel, Pending, Problem, Progress, Section, Stamp, StatusStamp, Table, Tick, Updated } from '../../ui';
-
-const sideLinks = [
-  ['overview', 'Overview'],
-  ['alloc', 'Allocation'],
-  ['cancel', 'Centres and seats'],
-  ['cards', 'Admit cards'],
-  ['publish', 'Publication'],
-  ['norm', 'Normalisation'],
-  ['vacancies', 'Vacancies'],
-  ['revisions', 'Revisions'],
-] as const;
+import { Cross, Data, Field, Icon, Kpis, Panel, Problem, Progress, Section, Stamp, StatusStamp, Table, Tick, Updated } from '../../ui';
 
 const runLabel = (r: any) => shortHash(pick(r, 'id'));
 
@@ -27,26 +16,22 @@ export function ControllerPage() {
   const overCapacity = centreList.reduce((n, c) => n + Object.values((c?.shifts ?? {}) as Record<string, any>).filter((x) => Number(x?.assigned) > Number(x?.seats)).length, 0);
 
   return (
-    <div className="with-side">
-      <nav className="side" aria-label="Controller sections">
-        <div className="side-in">
-          {sideLinks.map(([id, label]) => (
-            <a key={id} href={`#${id}`}>
-              {label}
-            </a>
-          ))}
+    <main id="main" className="page">
+      <div className="page-head" id="overview" style={{ scrollMarginTop: 16 }}>
+        <div>
+          <h1>Controller of examinations</h1>
+          <p className="meta">Seat allocation, centres, admit cards and the publication of results.</p>
         </div>
-      </nav>
-      <main id="main" className="side-main">
-        <h1 id="overview">Controller of examinations</h1>
+        <Updated at={stats.at} />
+      </div>
 
         <Kpis
           items={[
-            { label: 'Confirmed candidates', value: num(pick(s, 'candidates')) },
-            { label: 'Seats in use', value: num(pick(s, 'seated')), of: s ? num(pick(s, 'seats')) : undefined },
-            { label: 'Centre-shifts over capacity', value: centres.data ? num(overCapacity) : '—', tone: centres.data && overCapacity === 0 ? 'ok' : centres.data ? 'danger' : undefined },
-            { label: 'Accessibility needs met', value: num(pick(s, 'accessibilityMet')), of: s ? num(pick(s, 'accessibilityNeeded')) : undefined },
-            { label: 'Centres open', value: num(pick(s, 'centres')), of: s && pick(s, 'cancelledCentres') ? `${num(Number(s.centres) + Number(s.cancelledCentres))}` : undefined },
+            { label: 'Confirmed candidates', value: num(pick(s, 'candidates')), icon: 'users', sub: 'Fee paid or waived' },
+            { label: 'Seats in use', value: num(pick(s, 'seated')), of: s ? num(pick(s, 'seats')) : undefined, icon: 'seat', sub: s ? `${pct(pick(s, 'seated'), pick(s, 'seats')).toFixed(1)}% of capacity` : undefined },
+            { label: 'Centre-shifts over capacity', value: centres.data ? num(overCapacity) : '—', tone: centres.data && overCapacity === 0 ? 'ok' : centres.data ? 'danger' : undefined, icon: 'alert', sub: centres.data ? (overCapacity === 0 ? 'Every room within its seats' : 'Needs attention') : undefined },
+            { label: 'Accessibility needs met', value: num(pick(s, 'accessibilityMet')), of: s ? num(pick(s, 'accessibilityNeeded')) : undefined, icon: 'access', sub: 'Ground floor and scribe' },
+            { label: 'Centres open', value: num(pick(s, 'centres')), of: s && pick(s, 'cancelledCentres') ? `${num(Number(s.centres) + Number(s.cancelledCentres))}` : undefined, icon: 'landmark', sub: s && pick(s, 'cancelledCentres') ? `${num(pick(s, 'cancelledCentres'))} cancelled` : 'None cancelled' },
           ]}
         />
         {stats.error && !stats.data && <Problem error={stats.error} what="The overview figures" />}
@@ -58,8 +43,7 @@ export function ControllerPage() {
         <Normalisation />
         <Vacancies />
         <Revisions />
-      </main>
-    </div>
+    </main>
   );
 }
 
@@ -71,7 +55,7 @@ function AllocationRuns({ runs }: { runs: Loaded<any> }) {
   // A re-run on the same input must give the same output: compare with the previous FULL run on that input.
   const verdict = (r: any, i: number) => {
     const st = String(r.status ?? '');
-    if (st === 'FAILED') return <span className="tone-danger">{r.failureReason ?? 'Failed'}</span>;
+    if (st === 'FAILED') return <Stamp tone="danger" small>{r.failureReason ?? 'Failed'}</Stamp>;
     if (st !== 'COMPLETED') return <StatusStamp status={st} />;
     if (r.kind === 'CENTRE_CANCELLED') return <Stamp tone="ok" small>Nobody else moved</Stamp>;
     const earlier = list.slice(i + 1).find((x) => x.kind === 'FULL' && x.status === 'COMPLETED' && x.inputHash === r.inputHash);
@@ -79,17 +63,18 @@ function AllocationRuns({ runs }: { runs: Loaded<any> }) {
       return earlier.outputHash === r.outputHash ? <Stamp tone="ok" small>Identical to {runLabel(earlier)}</Stamp> : <Stamp tone="danger" small>Differs from {runLabel(earlier)}</Stamp>;
     }
     const outside = Number(r.outsidePreferenceCount ?? 0);
-    return outside ? `${num(outside)} placed outside their districts, flagged` : 'Everyone in a preferred district';
+    return outside ? <Stamp tone="warn" small>{num(outside)} outside their districts, flagged</Stamp> : <Stamp tone="ok" small>Everyone in a preferred district</Stamp>;
   };
   return (
     <Section
-      n={1}
       id="alloc"
+      icon="seat"
       title="Allocation runs"
       tools={
         <>
           <Updated at={runs.at} />
           <button type="button" className="btn" disabled={start.busy} onClick={async () => { await start.run(); runs.reload(); }}>
+            <Icon name="refresh" size={17} />
             {start.busy ? 'Starting…' : list.length ? 'Run again on the same data' : 'Run allocation'}
           </button>
         </>
@@ -97,8 +82,8 @@ function AllocationRuns({ runs }: { runs: Loaded<any> }) {
     >
       <Problem error={start.error} what="The allocation run" />
       {start.result && (
-        <p className="small">
-          {pick(start.result, 'created') ? 'Run started' : 'A run is already queued or running; showing that one'}: <span className="mono">{runLabel(pick(start.result, 'run'))}</span>.
+        <p className="note info">
+          {pick(start.result, 'created') ? 'Run started' : 'A run is already queued or running; showing that one'}: <span className="chip">{runLabel(pick(start.result, 'run'))}</span>
         </p>
       )}
       <Panel state={runs} what="Allocation runs">
@@ -143,9 +128,9 @@ function CancelCentre({ centres, centresState, onDone }: { centres: any[]; centr
   };
 
   return (
-    <Section n={2} id="cancel" title="Cancel a centre">
-      <div className="row">
-        <form className="form col" onSubmit={onSubmit}>
+    <Section id="cancel" title="Cancel a centre" icon="landmark">
+      <div className="grid-main even">
+        <form className="form" onSubmit={onSubmit}>
           <Field label="Centre" htmlFor="c-centre">
             <select id="c-centre" value={centreId} onChange={(e) => { setCentreId(e.target.value); setConfirming(false); cancel.reset(); }} disabled={!centresState.data}>
               <option value="">{centresState.data ? 'Choose a centre' : centresState.error ? 'Centres unavailable' : 'Loading centres…'}</option>
@@ -168,7 +153,7 @@ function CancelCentre({ centres, centresState, onDone }: { centres: any[]; centr
           <Problem error={cancel.error} what="The cancellation" />
           {cancel.result && (
             <p className="ok-text small">
-              Centre cancelled. Reallocation run <span className="mono">{runLabel(pick(cancel.result, 'run'))}</span> is moving its candidates (section 1).
+              Centre cancelled. Reallocation run <span className="mono">{runLabel(pick(cancel.result, 'run'))}</span> is moving its candidates (see Allocation runs).
             </p>
           )}
           <div className="actions tight">
@@ -182,10 +167,10 @@ function CancelCentre({ centres, centresState, onDone }: { centres: any[]; centr
             )}
           </div>
         </form>
-        <div className="box col" aria-live="polite">
+        <div className="box" aria-live="polite">
           <strong>What will happen</strong>
           {!centreId ? (
-            <p className="small muted" style={{ paddingTop: 8 }}>Choose a centre to see who moves where before anything changes.</p>
+            <p className="small muted" style={{ paddingTop: 10 }}>Choose a centre to see who moves where before anything changes.</p>
           ) : (
             <Panel state={impact} what="The impact preview">
               {(d) => <Impact d={d} />}
@@ -219,7 +204,7 @@ function Impact({ d }: { d: any }) {
           {line('Same shift', d.sameShift)}
           {line('Same district', d.sameDistrict)}
           {line('Outside their preferred districts', d.outsidePreference)}
-          <div className="line tone-ok strong" style={{ borderBottom: '1.5px solid var(--ink)' }}>
+          <div className="line key tone-ok">
             <span>Anyone else moved</span>
             <span className="mono">{num(d.othersMoved ?? 0)}</span>
           </div>
@@ -227,7 +212,7 @@ function Impact({ d }: { d: any }) {
           {line('Old cards that will show as invalid', displaced)}
           {line('Messages, one per candidate', displaced)}
           {arr(d, 'moves').length > 0 && (
-            <div style={{ paddingTop: 10 }}>
+            <div style={{ paddingTop: 12 }}>
               <Table
                 rows={arr(d, 'moves').slice(0, 12)}
                 rowKey={(m: any) => `${m.toCentreId}|${m.shiftId}`}
@@ -266,17 +251,18 @@ function AdmitCardRuns() {
   const dupes = pick(sm, 'duplicates');
   return (
     <Section
-      n={3}
       id="cards"
-      title={<>Admit card generation{latestId ? <> · run <span className="mono">{shortHash(latestId)}</span></> : null}</>}
+      icon="card"
+      title={<>Admit card generation{latestId ? <> <span className="chip" style={{ marginLeft: 6, verticalAlign: 'middle' }}>run {shortHash(latestId)}</span></> : null}</>}
       tools={
         <>
           {sm && total != null && (
-            <span className="mono small">
+            <span className="small tnum strong">
               {num(done)} of {num(total)} ({pct(done, total).toFixed(1)}%)
             </span>
           )}
           <button type="button" className="btn" disabled={start.busy} onClick={async () => { await start.run(); runs.reload(); }}>
+            <Icon name="send" size={17} />
             {start.busy ? 'Starting…' : 'Start a run'}
           </button>
         </>
@@ -298,16 +284,17 @@ function AdmitCardRuns() {
                   { label: 'Bulk chunks waiting', value: num(pick(sm, 'counts.pendingChunks') ?? (bulk ? Number(bulk.waiting ?? 0) : null)) },
                   { label: 'Priority waiting', value: urgent ? num(Number(urgent.waiting ?? 0) + Number(urgent.prioritized ?? 0)) : '—' },
                   { label: 'Failed jobs', value: bulk ? num(bulk.failed) : '—', tone: bulk && Number(bulk.failed) > 0 ? 'danger' : undefined },
-                  { label: 'Gaps · duplicates', value: `${num(gaps)} · ${num(dupes)}`, tone: gaps === 0 && dupes === 0 ? 'ok' : gaps || dupes ? 'danger' : undefined },
+                  { label: 'Gaps / duplicates', value: `${num(gaps)} / ${num(dupes)}`, tone: gaps === 0 && dupes === 0 ? 'ok' : gaps || dupes ? 'danger' : undefined },
                 ]}
               />
               {pick(sm, 'counts.cardsPrinted') != null && (
                 <p className="small muted">
-                  <span className="mono">{num(pick(sm, 'counts.cardsPrinted'))}</span> PDFs printed by this run. A gap is a finished task with no current card; a duplicate is a version printed twice. Both must stay at 0, even when a worker is killed.
+                  <strong className="tnum" style={{ color: 'var(--ink)' }}>{num(pick(sm, 'counts.cardsPrinted'))}</strong> PDFs printed by this run. A gap is a finished task with no current card; a duplicate is a version printed twice. Both must stay at 0, even when a worker is killed.
                 </p>
               )}
               {list.length > 1 && (
                 <Table
+                  caption="Recent admit-card runs"
                   rows={list.slice(0, 8)}
                   rowKey={(r: any) => String(r.id)}
                   columns={[
@@ -354,10 +341,10 @@ function Publication() {
   const rev = pick(schedule.result, 'revision');
 
   return (
-    <Section n={4} id="publish" title="Publish results" tools={pre.data ? (pre.data.ok ? <Stamp tone="ok">Ready to publish</Stamp> : <Stamp tone="warn">Not ready</Stamp>) : undefined}>
-      <div className="row">
+    <Section id="publish" icon="send" title="Publish results" tools={pre.data ? (pre.data.ok ? <Stamp tone="ok">Ready to publish</Stamp> : <Stamp tone="warn">Not ready</Stamp>) : undefined}>
+      <div className="grid-main wide-right">
         <form
-          className="form col"
+          className="form"
           onSubmit={(e) => {
             e.preventDefault();
             schedule.run();
@@ -381,23 +368,28 @@ function Publication() {
             </button>
           </div>
         </form>
-        <div className="col-2 stack">
+        <div className="box">
+          <strong>Checks before the go-live minute</strong>
           <Panel state={pre} what="The publication checks">
             {() => (
               <ul className="ruled checks">
                 {checks.map((c: any) => (
                   <li key={c.id}>
-                    {c.ok ? <Tick size={18} label="Holds" /> : <Pending size={18} label="Not yet" />}
-                    <span>
-                      {c.name} <span className="mono small muted">({c.detail})</span>
+                    {c.ok ? <Tick size={18} label="Holds" /> : <Cross size={18} label="Not yet" />}
+                    <span className="stack" style={{ gap: 0 }}>
+                      <span>{c.name}</span>
+                      {c.detail != null && <span className="mono small muted">{String(c.detail)}</span>}
                     </span>
                   </li>
                 ))}
                 {att && (
                   <li>
-                    {Number(att.pending) === 0 ? <Tick size={18} label="Holds" /> : <Pending size={18} label="Not yet" />}
-                    <span>
-                      Attendance received from <span className="mono">{num(att.reported)}</span> of <span className="mono">{num(att.total)}</span> centre-shifts <span className="small muted">(shown for information)</span>
+                    {Number(att.pending) === 0 ? <Tick size={18} label="Holds" /> : <Cross size={18} label="Not yet" />}
+                    <span className="stack" style={{ gap: 0 }}>
+                      <span>
+                        Attendance received from <strong className="tnum">{num(att.reported)}</strong> of <strong className="tnum">{num(att.total)}</strong> centre-shifts
+                      </span>
+                      <span className="small muted">Shown for information</span>
                     </span>
                   </li>
                 )}
@@ -406,7 +398,7 @@ function Publication() {
           </Panel>
         </div>
       </div>
-      <p className="small muted" style={{ borderTop: '1px solid var(--rule)', paddingTop: 12 }}>
+      <p className="card-foot small muted">
         These checks run again every second until the go-live minute. If any fails, the revision is disarmed, nothing is published and you are alerted. Nobody, staff included, can see results before then.
       </p>
     </Section>
@@ -428,9 +420,9 @@ function Normalisation() {
   const latest: any = arr(list.data, 'normalisations')[0];
   const perShift = Object.entries((latest?.params?.perShift ?? {}) as Record<string, any>);
   return (
-    <Section n={5} id="norm" title="Normalisation" tools={latest ? <span className="mono small">v{latest.version} · {num(latest.sheetCount)} sheets</span> : undefined}>
-      <div className="row">
-        <div className="col stack">
+    <Section id="norm" icon="sliders" title="Normalisation" tools={latest ? <><span className="chip">v{latest.version}</span><span className="small muted tnum">{num(latest.sheetCount)} sheets</span></> : undefined}>
+      <div className="grid-main wide-right">
+        <div className="stack">
           <p className="small">Computes each shift's mean and SD from every scored sheet on the final keys. Waits until no sheet is under review. Computing twice on the same scores returns the same version.</p>
           <div className="actions">
             <button type="button" className="btn" disabled={compute.busy} onClick={() => compute.run()}>
@@ -440,19 +432,20 @@ function Normalisation() {
           </div>
           <Problem error={compute.error} what="Normalisation" />
         </div>
-        <div className="col-2">
+        <div>
           <Panel state={list} what="Normalisations">
             {() =>
               !latest ? (
                 <p className="small muted">Not computed yet.</p>
               ) : (
                 <Table
+                  caption="Mean and SD per shift"
                   rows={[...perShift.map(([shiftId, st]) => ({ shiftId, ...st })), { shiftId: 'All shifts', ...(latest.params?.overall ?? {}) }]}
                   rowKey={(r: any) => r.shiftId}
                   columns={[
                     { key: 'shiftId', label: 'Shift', mono: true },
                     { key: 'mean', label: 'Mean', num: true, render: (r: any) => dec(r.mean) },
-                    { key: 'sd', label: 'SD', num: true, render: (r: any) => <>{dec(r.sd)}{latest.overrides?.[r.shiftId] != null ? <span className="tone-warn"> (override {dec(latest.overrides[r.shiftId])})</span> : null}</> },
+                    { key: 'sd', label: 'SD', num: true, render: (r: any) => <>{dec(r.sd)}{latest.overrides?.[r.shiftId] != null ? <> <Stamp tone="warn" small>override {dec(latest.overrides[r.shiftId])}</Stamp></> : null}</> },
                     { key: 'n', label: 'Sheets', num: true, render: (r: any) => num(r.n) },
                   ]}
                 />
@@ -502,7 +495,7 @@ function Vacancies() {
   const filled = Object.values(values).filter((v) => v !== '').length;
   const totalSeats = Object.values(values).reduce((s, v) => s + (Number(v) || 0), 0);
   return (
-    <Section n={6} id="vacancies" title="Vacancies per department" tools={<span className="small muted">{filled} of {departments.length} set · <span className="mono">{num(totalSeats)}</span> posts</span>}>
+    <Section id="vacancies" icon="users" title="Vacancies per department" tools={<span className="small muted">{filled} of {departments.length} set, <strong className="tnum" style={{ color: 'var(--ink)' }}>{num(totalSeats)}</strong> posts</span>}>
       {current.error && <Problem error={current.error} what="Current vacancies" />}
       <form
         className="form"
@@ -512,7 +505,10 @@ function Vacancies() {
         }}
       >
         <details>
-          <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', fontWeight: 600 }}>Edit vacancies for {departments.length} departments</summary>
+          <summary className="summary-btn">
+            <Icon name="chevron" size={18} />
+            Edit vacancies for {departments.length} departments
+          </summary>
           <div className="actions tight" style={{ margin: '8px 0 12px' }}>
             <button type="button" className="btn sm" onClick={() => setValues(Object.fromEntries(departments.map((d) => [d.id, '25'])))}>
               Fill 25 each (demo)
@@ -543,7 +539,7 @@ function Vacancies() {
 function Revisions() {
   const revs = usePoll(() => api('scoring', '/revisions'), 10000);
   return (
-    <Section n={7} id="revisions" title="Revisions" tools={<Updated at={revs.at} />}>
+    <Section id="revisions" icon="list" title="Revisions" tools={<Updated at={revs.at} />}>
       <Panel state={revs} what="Revisions">
         {(d) => (
           <Table
@@ -553,9 +549,9 @@ function Revisions() {
             rowKey={(r: any) => String(r.revisionNo)}
             columns={[
               { key: 'revisionNo', label: 'Revision', mono: true },
-              { key: 'visibleFrom', label: 'Visible from', mono: true, render: (r: any) => dateTime(r.visibleFrom) },
+              { key: 'visibleFrom', label: 'Visible from', render: (r: any) => <span className="nowrap">{dateTime(r.visibleFrom)}</span> },
               { key: 'status', label: 'Status', render: (r: any) => <StatusStamp status={r.status} /> },
-              { key: 'reason', label: 'Reason', render: (r: any) => <>{r.reason}{r.disarmReason ? <span className="small tone-danger"> · disarmed: {r.disarmReason}</span> : null}</> },
+              { key: 'reason', label: 'Reason', render: (r: any) => <>{r.reason}{r.disarmReason ? <span className="small tone-danger"> Disarmed: {r.disarmReason}</span> : null}</> },
               { key: 'count', label: 'Results', num: true, render: (r: any) => num(r.count) },
               { key: 'meritHash', label: 'Merit hash', mono: true, render: (r: any) => <span title={r.meritHash}>{shortHash(r.meritHash)}</span> },
             ]}

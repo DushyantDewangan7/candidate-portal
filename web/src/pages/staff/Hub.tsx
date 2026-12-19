@@ -14,13 +14,13 @@ export function HubPage() {
     setBatchId(input.trim());
   };
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>Scanning hub {session?.hubId ?? ''}</h1>
           <p className="meta">A batch is accepted sheet by sheet: a broken upload resumes from the first missing sheet, and the same sheet sent twice is stored once.</p>
         </div>
-        <form className="inline-form" onSubmit={onSubmit} role="search" style={{ minWidth: 320 }}>
+        <form className="inline-form" onSubmit={onSubmit} role="search" style={{ minWidth: 'min(360px, 100%)' }}>
           <Field label="Batch id" htmlFor="batch">
             <input id="batch" type="search" className="mono" value={input} onChange={(e) => setInput(e.target.value)} />
           </Field>
@@ -29,7 +29,7 @@ export function HubPage() {
           </button>
         </form>
       </div>
-      {batchId ? <Batch key={batchId} id={batchId} /> : <p className="muted">Enter a batch id from your upload log.</p>}
+      {batchId ? <Batch key={batchId} id={batchId} /> : <p className="note">Enter a batch id from your upload log to see what is stored and what is still missing.</p>}
     </main>
   );
 }
@@ -40,17 +40,17 @@ function Batch({ id }: { id: string }) {
   const missing = useLoad(() => api('scanning', `/batches/${e}/missing`));
   return (
     <>
-      <Section n={1} title={<>Batch <span className="mono">{id}</span></>}>
+      <Section icon="upload" title={<>Batch <span className="chip">{id}</span></>}>
         <Panel state={batch} what="The batch" notFound={<p>No batch with that id.</p>}>
           {(b: any) => (
             <div className="stack">
               <Progress value={pct(b.stored, b.expected)} label="Sheets stored" />
               <Kpis
                 items={[
-                  { label: 'In manifest', value: num(b.expected) },
-                  { label: 'Stored', value: num(b.stored) },
-                  { label: 'Missing', value: num(b.missing), tone: Number(b.missing) === 0 ? 'ok' : 'warn' },
-                  { label: 'Different image, same serial', value: num(b.conflicts), tone: Number(b.conflicts) > 0 ? 'danger' : undefined },
+                  { label: 'In manifest', value: num(b.expected), icon: 'list' },
+                  { label: 'Stored', value: num(b.stored), icon: 'check', sub: `${pct(b.stored, b.expected).toFixed(1)}% of the manifest` },
+                  { label: 'Missing', value: num(b.missing), tone: Number(b.missing) === 0 ? 'ok' : 'warn', icon: 'clock' },
+                  { label: 'Different image, same serial', value: num(b.conflicts), tone: Number(b.conflicts) > 0 ? 'danger' : undefined, icon: 'alert' },
                 ]}
               />
               <Table
@@ -65,9 +65,9 @@ function Batch({ id }: { id: string }) {
           )}
         </Panel>
       </Section>
-      <Section n={2} title="Still to upload">
+      <Section icon="scan" title="Still to upload">
         <Panel state={missing} what="Missing sheets">
-          {(m: any) => (m.count === 0 ? <p className="ok-text">Every sheet in the manifest is stored.</p> : <p className="mono small break">{(m.missing ?? []).slice(0, 500).join(' ')}{m.count > 500 ? ' …' : ''}</p>)}
+          {(m: any) => (m.count === 0 ? <p className="ok-text">Every sheet in the manifest is stored.</p> : <p className="pre">{(m.missing ?? []).slice(0, 500).join(' ')}{m.count > 500 ? ' …' : ''}</p>)}
         </Panel>
       </Section>
     </>

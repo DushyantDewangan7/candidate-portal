@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import './styles.css';
 import { homeFor, roleLabel, useSession, type Role } from './api';
-import { Boundary, Masthead, Tabs } from './ui';
+import { Boundary, Shell, SideNav, type IconName, type NavGroup } from './ui';
 import { LoginPage } from './pages/Login';
 import { PublicResultsPage } from './pages/PublicResults';
 import { VerifyPage } from './pages/Verify';
@@ -20,16 +20,47 @@ import { InvigilatorPage } from './pages/staff/Invigilator';
 import { HubPage } from './pages/staff/Hub';
 
 /** Staff consoles and the roles that may open each (the services enforce the same on every call). */
-const staffPages: Array<{ path: string; label: string; roles: Role[]; element: ReactNode }> = [
-  { path: 'controller', label: 'Controller', roles: ['controller', 'ops'], element: <ControllerPage /> },
-  { path: 'expert', label: 'Answer keys', roles: ['expert', 'controller', 'ops'], element: <ExpertPage /> },
-  { path: 'review', label: 'Sheet review', roles: ['controller', 'ops'], element: <ReviewPage /> },
-  { path: 'hub', label: 'Hub batches', roles: ['hub', 'controller', 'ops'], element: <HubPage /> },
-  { path: 'finance', label: 'Finance', roles: ['finance', 'ops'], element: <FinancePage /> },
-  { path: 'department', label: 'Department', roles: ['department'], element: <DepartmentPage /> },
-  { path: 'helpdesk', label: 'Helpdesk', roles: ['helpdesk', 'controller', 'ops'], element: <HelpdeskPage /> },
-  { path: 'invigilator', label: 'Invigilator', roles: ['invigilator', 'controller', 'ops'], element: <InvigilatorPage /> },
-  { path: 'ops', label: 'Operations', roles: ['ops', 'controller'], element: <OpsPage /> },
+const staffPages: Array<{ path: string; label: string; icon: IconName; roles: Role[]; element: ReactNode; sections?: Array<[string, string]> }> = [
+  {
+    path: 'controller',
+    label: 'Controller',
+    icon: 'grid',
+    roles: ['controller', 'ops'],
+    element: <ControllerPage />,
+    sections: [
+      ['overview', 'Overview'],
+      ['alloc', 'Allocation'],
+      ['cancel', 'Centres and seats'],
+      ['cards', 'Admit cards'],
+      ['publish', 'Publication'],
+      ['norm', 'Normalisation'],
+      ['vacancies', 'Vacancies'],
+      ['revisions', 'Revisions'],
+    ],
+  },
+  { path: 'expert', label: 'Answer keys', icon: 'key', roles: ['expert', 'controller', 'ops'], element: <ExpertPage />, sections: [['key', 'Current key'], ['objections', 'Objections'], ['versions', 'Key versions']] },
+  { path: 'review', label: 'Sheet review', icon: 'scan', roles: ['controller', 'ops'], element: <ReviewPage /> },
+  { path: 'hub', label: 'Hub batches', icon: 'upload', roles: ['hub', 'controller', 'ops'], element: <HubPage /> },
+  { path: 'finance', label: 'Finance', icon: 'rupee', roles: ['finance', 'ops'], element: <FinancePage />, sections: [['ledger', 'Ledger'], ['orders', 'Orders']] },
+  { path: 'department', label: 'Department', icon: 'landmark', roles: ['department'], element: <DepartmentPage /> },
+  { path: 'helpdesk', label: 'Helpdesk', icon: 'headset', roles: ['helpdesk', 'controller', 'ops'], element: <HelpdeskPage /> },
+  { path: 'invigilator', label: 'Invigilator', icon: 'shield', roles: ['invigilator', 'controller', 'ops'], element: <InvigilatorPage />, sections: [['check', 'Check a card'], ['attendance', 'Attendance']] },
+  {
+    path: 'ops',
+    label: 'Operations',
+    icon: 'activity',
+    roles: ['ops', 'controller'],
+    element: <OpsPage />,
+    sections: [
+      ['clock', 'System clock'],
+      ['alerts', 'Alerts'],
+      ['invariants', 'Invariants'],
+      ['queues', 'Queues'],
+      ['dead-letters', 'Dead letters'],
+      ['faults', 'Fault switches'],
+      ['trace', 'Trace'],
+    ],
+  },
 ];
 
 function Home() {
@@ -43,72 +74,85 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (!roles.includes(session.role)) {
     return (
-      <main className="wrap page" id="main">
-        <h1>Not for your role</h1>
-        <p>
-          You are signed in as {roleLabel[session.role] ?? session.role}. This page is for {roles.map((r) => roleLabel[r]).join(', ')}.
-        </p>
-        <p>
-          <Link to={homeFor(session.role)}>Go to your page</Link>
-        </p>
+      <main className="page narrow" id="main">
+        <div className="card">
+          <h1>Not for your role</h1>
+          <p>
+            You are signed in as {roleLabel[session.role] ?? session.role}. This page is for {roles.map((r) => roleLabel[r]).join(', ')}.
+          </p>
+          <div className="actions">
+            <Link className="btn primary" to={homeFor(session.role)}>
+              Go to your page
+            </Link>
+          </div>
+        </div>
       </main>
     );
   }
   return <>{children}</>;
 }
 
+const candidateNav: NavGroup[] = [
+  {
+    items: [
+      { to: '/candidate', label: 'Overview', icon: 'home', end: true },
+      { to: '/candidate#application', label: 'Application', icon: 'file', end: true },
+      { to: '/candidate#fee', label: 'Exam fee', icon: 'rupee', end: true },
+      { to: '/candidate#card', label: 'Admit card', icon: 'card', end: true },
+      { to: '/candidate#objections', label: 'Objections', icon: 'flag', end: true },
+      { to: '/candidate/result', label: 'Result', icon: 'award' },
+      { to: '/candidate#messages', label: 'Messages', icon: 'bell', end: true },
+    ],
+  },
+];
+
 function CandidateLayout() {
   return (
-    <>
-      <a className="skip" href="#main">Skip to content</a>
-      <Masthead subtitle="Written Exam 2026" />
-      <Tabs
-        label="Candidate sections"
-        items={[
-          { to: '/candidate', label: 'Overview', end: true },
-          { to: '/candidate#application', label: 'Application', end: true },
-          { to: '/candidate#fee', label: 'Exam fee', end: true },
-          { to: '/candidate#card', label: 'Admit card', end: true },
-          { to: '/candidate#objections', label: 'Objections', end: true },
-          { to: '/candidate/result', label: 'Result' },
-          { to: '/candidate#messages', label: 'Messages', end: true },
-        ]}
-      />
+    <Shell nav={<SideNav label="Candidate sections" groups={candidateNav} context={{ title: 'Written Exam 2026', sub: 'Candidate portal' }} />}>
       <Boundary>
         <Outlet />
       </Boundary>
-    </>
+    </Shell>
   );
 }
 
 function StaffLayout() {
   const session = useSession();
+  const { pathname } = useLocation();
   const role = session?.role;
   const mine = staffPages.filter((p) => role && p.roles.includes(role));
-  const wide = useLocation().pathname.endsWith('/ops');
+  const here = staffPages.find((p) => pathname === `/staff/${p.path}`);
+  const groups: NavGroup[] = [
+    { label: 'Consoles', items: mine.map((p) => ({ to: `/staff/${p.path}`, label: p.label, icon: p.icon })) },
+    ...(here?.sections && mine.includes(here) ? [{ label: 'On this page', sub: true, items: here.sections.map(([id, label]) => ({ to: `/staff/${here.path}#${id}`, label })) }] : []),
+  ];
   return (
-    <>
-      <a className="skip" href="#main">Skip to content</a>
-      <Masthead subtitle={role === 'ops' ? 'Operations' : 'Staff console'} wide={wide} />
-      {mine.length > 1 && <Tabs label="Staff consoles" wide={wide} items={mine.map((p) => ({ to: `/staff/${p.path}`, label: p.label }))} />}
+    <Shell nav={session ? <SideNav label="Staff consoles" groups={groups} context={{ title: role === 'ops' ? 'Operations' : 'Staff console', sub: 'Written Exam 2026' }} /> : undefined}>
       <Boundary>
         <Outlet />
       </Boundary>
-    </>
+    </Shell>
   );
 }
 
 function NotFound() {
   return (
-    <>
-      <Masthead subtitle="Page not found" />
-      <main className="wrap page" id="main">
-        <h1>No such page</h1>
-        <p>
-          <Link to="/">Go to the start</Link> · <Link to="/results">Look up a result</Link>
-        </p>
+    <Shell>
+      <main className="page narrow" id="main">
+        <div className="card">
+          <h1>No such page</h1>
+          <p className="muted">The address may be mistyped, or the page has moved.</p>
+          <div className="actions">
+            <Link className="btn primary" to="/">
+              Go to the start
+            </Link>
+            <Link className="btn" to="/results">
+              Look up a result
+            </Link>
+          </div>
+        </div>
       </main>
-    </>
+    </Shell>
   );
 }
 

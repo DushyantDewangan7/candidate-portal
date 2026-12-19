@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { homeFor, login, register, useSession } from '../api';
 import { useAction } from '../hooks';
-import { Field, Masthead, Problem, Section } from '../ui';
+import { Brand, Field, Icon, IconTile, Problem, Tricolour } from '../ui';
 
 const demoLogins: Array<{ username: string; role: string; sees: string }> = [
   { username: 'cand000001', role: 'Candidate', sees: 'Own application, fee, admit card, objections, result' },
@@ -26,6 +26,7 @@ export function LoginPage() {
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
   const [mismatch, setMismatch] = useState(false);
+  const [tab, setTab] = useState<'in' | 'up'>('in');
   const signIn = useAction(login);
   const signUp = useAction(register);
 
@@ -50,21 +51,60 @@ export function LoginPage() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
-      <Masthead subtitle="Written Exam 2026" showUser={false} />
-      <main id="main" className="wrap page">
-        <div className="page-head">
-          <div>
-            <h1>Sign in</h1>
-            <p className="meta">Candidates and Board staff use the same sign-in. Your role decides what you see.</p>
+      <div className="login">
+        <aside className="login-aside" aria-label="About ParikshaHub">
+          <Tricolour />
+          <div className="login-brand">
+            <Brand />
           </div>
-          <p className="small muted">
-            No sign-in needed: <Link to="/results">look up a result</Link>
+          <div className="login-pitch">
+            <h1>Written Exam 2026</h1>
+            <p>One portal for the Board's written recruitment exam: apply, pay the fee, download your admit card and see exactly how your marks were worked out.</p>
+          </div>
+          <ul className="facts">
+            <li>
+              <IconTile name="file" />
+              <div>
+                <strong>Apply</strong>
+                <span>Fill in one form, pay the fee once, and track every step.</span>
+              </div>
+            </li>
+            <li>
+              <IconTile name="card" />
+              <div>
+                <strong>Admit card</strong>
+                <span>Download it here. Invigilators check its QR code at the gate.</span>
+              </div>
+            </li>
+            <li>
+              <IconTile name="award" />
+              <div>
+                <strong>Results</strong>
+                <span>Published at a fixed minute, with every revision kept on record.</span>
+              </div>
+            </li>
+          </ul>
+          <p className="foot">
+            No sign-in needed to <Link to="/results">look up a published result</Link>.
           </p>
-        </div>
+        </aside>
 
-        <div className="row">
-          <Section n={1} title="Sign in" className="col">
-            <form className="form" onSubmit={onLogin} noValidate>
+        <main id="main" className="login-main">
+          <div className="card login-card">
+            <div className="stack tight">
+              <h2 style={{ fontSize: 22, fontWeight: 700 }}>{tab === 'in' ? 'Sign in' : 'Create a candidate login'}</h2>
+              <p className="muted small">Candidates and Board staff use the same sign-in. Your role decides what you see.</p>
+            </div>
+            <div className="seg" role="tablist" aria-label="Sign in or sign up">
+              <button type="button" role="tab" id="tab-in" aria-controls="panel-in" aria-selected={tab === 'in'} onClick={() => setTab('in')}>
+                Sign in
+              </button>
+              <button type="button" role="tab" id="tab-up" aria-controls="panel-up" aria-selected={tab === 'up'} onClick={() => setTab('up')}>
+                New candidate
+              </button>
+            </div>
+
+            <form className="form" onSubmit={onLogin} noValidate id="panel-in" role="tabpanel" aria-labelledby="tab-in" hidden={tab !== 'in'}>
               <Field label="Username" htmlFor="u">
                 <input id="u" type="text" className="mono" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
               </Field>
@@ -72,16 +112,12 @@ export function LoginPage() {
                 <input id="p" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
               </Field>
               <Problem error={signIn.error} what="Sign-in" />
-              <div className="actions">
-                <button type="submit" className="btn primary" disabled={signIn.busy || !username || !password}>
-                  {signIn.busy ? 'Signing in…' : 'Sign in'}
-                </button>
-              </div>
+              <button type="submit" className="btn primary" disabled={signIn.busy || !username || !password}>
+                {signIn.busy ? 'Signing in…' : 'Sign in'}
+              </button>
             </form>
-          </Section>
 
-          <Section n={2} title="New candidate" className="col">
-            <form className="form" onSubmit={onRegister} noValidate>
+            <form className="form" onSubmit={onRegister} noValidate id="panel-up" role="tabpanel" aria-labelledby="tab-up" hidden={tab !== 'up'}>
               <p className="small muted">Make a login first. You fill in the application form on the next page.</p>
               <Field label="Choose a username" htmlFor="nu" hint="3 to 64 characters">
                 <input id="nu" type="text" className="mono" autoComplete="username" minLength={3} maxLength={64} value={newUser} onChange={(e) => setNewUser(e.target.value)} required />
@@ -98,58 +134,47 @@ export function LoginPage() {
                 </p>
               )}
               <Problem error={signUp.error} what="Sign-up" />
-              <div className="actions">
-                <button type="submit" className="btn" disabled={signUp.busy || newUser.trim().length < 3 || newPass.length < 6}>
-                  {signUp.busy ? 'Creating…' : 'Create candidate login'}
-                </button>
-              </div>
+              <button type="submit" className="btn primary" disabled={signUp.busy || newUser.trim().length < 3 || newPass.length < 6}>
+                {signUp.busy ? 'Creating…' : 'Create candidate login'}
+              </button>
             </form>
-          </Section>
-        </div>
-
-        <Section n={3} title="Demo logins" tools={<span className="small muted">Password for all: <span className="mono">demo123</span></span>}>
-          <div className="tbl-wrap">
-            <table className="t" style={{ minWidth: 560 }}>
-              <thead>
-                <tr>
-                  <th scope="col">Username</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Sees</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Action</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {demoLogins.map((d) => (
-                  <tr key={d.username}>
-                    <th scope="row" className="mono">
-                      {d.username}
-                    </th>
-                    <td>{d.role}</td>
-                    <td className="muted">{d.sees}</td>
-                    <td className="right">
-                      <button
-                        type="button"
-                        className="btn sm"
-                        onClick={() => {
-                          setUsername(d.username);
-                          setPassword('demo123');
-                          document.getElementById('u')?.focus();
-                        }}
-                        aria-label={`Fill in ${d.username}`}
-                      >
-                        Use
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-          <p className="small muted">Fictional people and data only. Other hubs are hub-01 to hub-30, other departments dept-01 to dept-40.</p>
-        </Section>
-      </main>
+
+          <section className="card login-card" aria-labelledby="demo-h">
+            <div className="sec-head">
+              <h2 id="demo-h">Demo logins</h2>
+              <span className="small muted">
+                Password for all: <span className="chip">demo123</span>
+              </span>
+            </div>
+            <div className="demo-chips">
+              {demoLogins.map((d) => (
+                <button
+                  key={d.username}
+                  type="button"
+                  className="demo-chip"
+                  title={d.sees}
+                  aria-pressed={tab === 'in' && username === d.username}
+                  onClick={() => {
+                    setTab('in');
+                    setUsername(d.username);
+                    setPassword('demo123');
+                    window.setTimeout(() => document.getElementById('u')?.focus(), 0);
+                  }}
+                  aria-label={`Fill in ${d.username}, ${d.role}: ${d.sees}`}
+                >
+                  <span className="u">{d.username}</span>
+                  <span className="r">{d.role}</span>
+                </button>
+              ))}
+            </div>
+            <p className="small muted" style={{ display: 'flex', gap: 8 }}>
+              <Icon name="info" size={16} />
+              <span>Fictional people and data only. Other hubs are hub-01 to hub-30, other departments dept-01 to dept-40.</span>
+            </p>
+          </section>
+        </main>
+      </div>
     </>
   );
 }

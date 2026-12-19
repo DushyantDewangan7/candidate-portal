@@ -3,7 +3,7 @@ import { api } from '../../api';
 import { useAction, useLoad } from '../../hooks';
 import { arr, dateOnly, dateTime, dec, notPublishedText, num, pick, shortHash, signed } from '../../fmt';
 import { departmentName } from '../../reference';
-import { DL, Panel, Problem, Section, Stamp } from '../../ui';
+import { DL, Icon, IconTile, Panel, Problem, Section, Stamp } from '../../ui';
 
 /** One column of the "how your marks were worked out" table. */
 interface Col {
@@ -90,55 +90,94 @@ export function CandidateResult() {
   })();
   const sel = pick(e, 'selection');
 
+  const shiftOf = pick(e, 'normalisation.shiftId');
   return (
-    <main id="main" className="wrap page">
-      <div className="title-line">
-        <h1>Your result</h1>
-        {latestPub && <Stamp>Revision {latestPub.revisionNo} · current</Stamp>}
-        {latestPub && (
-          <span className="small muted">
-            Published <span className="mono">{dateTime(pick(latestPub, 'publishedAt', 'visibleFrom'))} IST</span>
-          </span>
-        )}
+    <main id="main" className="page">
+      <div className="page-head">
+        <div className="stack tight">
+          <h1>Your result</h1>
+          {latestPub && (
+            <div className="title-line">
+              <Stamp tone="info">Revision {latestPub.revisionNo}, current</Stamp>
+              <span className="small muted">
+                Published {dateTime(pick(latestPub, 'publishedAt', 'visibleFrom'))} IST
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {latestPub && prevPub && (
-        <section className="callout" aria-labelledby="why-rev">
-          <h2 id="why-rev" style={{ fontSize: 19 }}>
-            Revision {latestPub.revisionNo} replaces revision {prevPub.revisionNo} ({dateOnly(pick(prevPub, 'publishedAt', 'visibleFrom'))})
-          </h2>
-          <p>
-            <strong>Reason given by the Board:</strong> {pick(latestPub, 'reason') ?? 'not stated'}
-          </p>
-          {current && prev && current.normalised != null && prev.normalised != null && (
+        <section className="card banner" aria-labelledby="why-rev">
+          <IconTile name="info" tone="info" />
+          <div className="banner-body">
+            <h2 id="why-rev">
+              Revision {latestPub.revisionNo} replaces revision {prevPub.revisionNo} ({dateOnly(pick(prevPub, 'publishedAt', 'visibleFrom'))})
+            </h2>
             <p>
-              Your normalised marks went from <span className="mono">{dec(prev.normalised)}</span> to <span className="mono">{dec(current.normalised)}</span>
-              {current.rank != null && prev.rank != null && (
-                <>
-                  {' '}and your rank from <span className="mono">{num(prev.rank)}</span> to <span className="mono">{num(current.rank)}</span>
-                </>
-              )}
-              .
+              <span className="muted">Reason given by the Board:</span> {pick(latestPub, 'reason') ?? 'not stated'}
+            </p>
+            {current && prev && current.normalised != null && prev.normalised != null && (
+              <p>
+                Your normalised marks went from <strong className="tnum">{dec(prev.normalised)}</strong> to <strong className="tnum">{dec(current.normalised)}</strong>
+                {current.rank != null && prev.rank != null && (
+                  <>
+                    {' '}and your rank from <strong className="tnum">{num(prev.rank)}</strong> to <strong className="tnum">{num(current.rank)}</strong>
+                  </>
+                )}
+                .
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {e && current && (
+        <section className="card" aria-label="Result summary">
+          <div className="figs">
+            <div className="fig">
+              <div className="v">{dec(current.normalised)}</div>
+              <div className="caps">Normalised marks</div>
+            </div>
+            <div className="fig">
+              <div className="v">{num(current.rank)}</div>
+              <div className="caps">Rank</div>
+            </div>
+            {current.raw != null && (
+              <div className="fig">
+                <div className="v" style={{ borderBottomColor: 'transparent' }}>{dec(current.raw)}</div>
+                <div className="caps">Raw marks on the final key</div>
+              </div>
+            )}
+          </div>
+          {sel ? (
+            <p className="title-line">
+              <Stamp tone="ok">Selected</Stamp>
+              <span className="strong">{departmentName(sel)}</span>
+            </p>
+          ) : (
+            <p className="title-line">
+              <Stamp tone="neutral">Not selected</Stamp>
+              <span className="small muted">in this revision</span>
             </p>
           )}
         </section>
       )}
-
-      {e && (
-        <p className={sel ? 'boxed tone-ok' : 'muted'} style={{ alignSelf: 'flex-start' }}>
+      {e && !current && (
+        <p className="title-line">
           {sel ? (
             <>
-              <strong className="caps tone-ok">Selected:</strong> {departmentName(sel)}
+              <Stamp tone="ok">Selected</Stamp> <span className="strong">{departmentName(sel)}</span>
             </>
           ) : (
-            'Not selected in this revision.'
+            <Stamp tone="neutral">Not selected in this revision</Stamp>
           )}
         </p>
       )}
 
-      <div className="row">
+      <div className="grid-main">
         <div className="col-main">
-          <Section n={1} title="How your marks were worked out">
+          <Section title="How your marks were worked out" icon="chart">
             <Panel state={explain} what="Your marks" notFound={(x) => <p>{notPublishedText(x)}</p>}>
               {() =>
                 cols.length === 0 ? (
@@ -147,9 +186,12 @@ export function CandidateResult() {
                   <>
                     <MarksTable cols={cols} />
                     {current && current.raw != null && current.shiftMean != null && current.shiftSd != null && current.allSd != null && current.allMean != null && (
-                      <p className="formula">
-                        ({dec(current.raw)} − {dec(current.shiftMean)}) ÷ {dec(current.shiftSd)} × {dec(current.allSd)} + {dec(current.allMean)} = {dec(current.normalised)}
-                      </p>
+                      <div className="stack tight">
+                        <span className="caps">Normalisation for revision {String(current.label).replace(/^Revision /, '')}</span>
+                        <p className="formula">
+                          ({dec(current.raw)} − {dec(current.shiftMean)}) ÷ {dec(current.shiftSd)} × {dec(current.allSd)} + {dec(current.allMean)} = {dec(current.normalised)}
+                        </p>
+                      </div>
                     )}
                     {pick(e, 'normalisation.sdOverride') != null && (
                       <p className="note warn">This normalisation used a corrected SD for your shift ({dec(pick(e, 'normalisation.sdOverride'))}).</p>
@@ -160,58 +202,79 @@ export function CandidateResult() {
             </Panel>
           </Section>
 
-          <Section n={2} title="Why your raw marks changed after the final key">
+          <Section title="Why your marks changed" icon="key">
             <Panel state={explain} what="The key changes" notFound={<p className="muted">Nothing to explain yet.</p>}>
               {() => <ChangesTable rows={changes} />}
             </Panel>
           </Section>
         </div>
 
-        <aside className="col-aside">
-          <Section n={3} title="Where these marks come from">
+        <aside className="col-aside" aria-label="Records">
+          <Section title="Where these marks come from" icon="hash">
             <Panel state={explain} what="The traceability record" notFound={<p className="muted">Not available yet.</p>}>
               {() => (
                 <DL
                   stacked
                   rows={[
-                    ['Answer sheet', <span className="mono">{pick(trace, 'sheetId') ?? '—'}{pick(e, 'normalisation.shiftId') ? ` · shift ${pick(e, 'normalisation.shiftId')}` : ''}</span>],
-                    ['Sheet image fingerprint', <span className="mono break">{pick(trace, 'imageSha256') ? `sha256 ${shortHash(pick(trace, 'imageSha256'))}` : '—'}</span>],
-                    ['Answer key', <span className="mono">{pick(trace, 'finalKey.version') != null ? `final v${pick(trace, 'finalKey.version')}` : '—'}{pick(trace, 'provisionalKey.version') != null ? ` (provisional v${pick(trace, 'provisionalKey.version')})` : ''}</span>],
-                    ['Normalisation', <span className="mono">{pick(trace, 'normalisationVersion') != null ? `v${pick(trace, 'normalisationVersion')}` : '—'} (revision {pick(e, 'revisionNo')})</span>],
-                    ['Merit list fingerprint', <span className="mono break">{shortHash(pick(merit, 'meritHash'))}</span>],
+                    [
+                      'Answer sheet',
+                      <span className="title-line" style={{ gap: 6 }}>
+                        <span className="chip">{pick(trace, 'sheetId') ?? '—'}</span>
+                        {shiftOf ? <span className="chip">shift {shiftOf}</span> : null}
+                      </span>,
+                    ],
+                    ['Sheet image fingerprint', <span className="chip">{pick(trace, 'imageSha256') ? `sha256 ${shortHash(pick(trace, 'imageSha256'))}` : '—'}</span>],
+                    [
+                      'Answer key',
+                      <span className="title-line" style={{ gap: 6 }}>
+                        <span className="chip">{pick(trace, 'finalKey.version') != null ? `final v${pick(trace, 'finalKey.version')}` : '—'}</span>
+                        {pick(trace, 'provisionalKey.version') != null ? <span className="chip">provisional v{pick(trace, 'provisionalKey.version')}</span> : null}
+                      </span>,
+                    ],
+                    [
+                      'Normalisation',
+                      <span className="title-line" style={{ gap: 6 }}>
+                        <span className="chip">{pick(trace, 'normalisationVersion') != null ? `v${pick(trace, 'normalisationVersion')}` : '—'}</span>
+                        <span className="small muted">for revision {pick(e, 'revisionNo')}</span>
+                      </span>,
+                    ],
+                    ['Merit list fingerprint', <span className="chip">{shortHash(pick(merit, 'meritHash'))}</span>],
                   ]}
                 />
               )}
             </Panel>
             <div className="actions">
               <button type="button" className="btn" disabled={sheet.busy} onClick={() => sheet.run()}>
+                <Icon name="scan" size={18} />
                 {sheet.busy ? 'Getting the link…' : 'View my answer sheet'}
               </button>
               {sheetUrl && (
-                <a href={sheetUrl} target="_blank" rel="noopener noreferrer" className="strong">
+                <a href={sheetUrl} target="_blank" rel="noopener noreferrer" className="linkish">
                   Open sheet image
+                  <Icon name="external" size={16} />
                 </a>
               )}
             </div>
             <Problem error={sheet.error} what="Your answer sheet" />
-            <p className="small muted">Only you can open your sheet. Links expire after 5 minutes.</p>
+            <p className="hint">Only you can open your sheet. Links expire after 5 minutes.</p>
           </Section>
 
-          <Section n={4} title="Revision history">
+          <Section title="Revision history" icon="list">
             <Panel state={published} what="Revision history">
               {() =>
                 pubList.length === 0 ? (
                   <p className="muted small">No revision published yet.</p>
                 ) : (
-                  <ol className="ruled roomy">
+                  <ol className="timeline">
                     {pubList.map((r, i) => (
-                      <li key={String(r.revisionNo ?? i)}>
+                      <li key={String(r.revisionNo ?? i)} className={i === 0 ? 'now' : undefined}>
                         <span className="title-line" style={{ gap: '4px 8px' }}>
                           <strong>Revision {r.revisionNo}</strong>
-                          <span className="mono small">{dateTime(pick(r, 'publishedAt', 'visibleFrom'))}</span>
-                          {i === 0 ? <Stamp tone="ok" small>current</Stamp> : <Stamp tone="neutral" small>replaced</Stamp>}
+                          {i === 0 ? <Stamp tone="ok" small>Current</Stamp> : <Stamp tone="neutral" small>Replaced</Stamp>}
                         </span>
-                        <span className="muted">{pick(r, 'reason') ?? ''}{i > 0 ? ' Still viewable, never edited.' : ''}</span>
+                        <span className="small muted">{dateTime(pick(r, 'publishedAt', 'visibleFrom'))} IST</span>
+                        {pick(r, 'reason') && <span className="small">{pick(r, 'reason')}</span>}
+                        {i > 0 && <span className="small muted">Still viewable, never edited.</span>}
                       </li>
                     ))}
                   </ol>
@@ -233,7 +296,7 @@ function MarksTable({ cols }: { cols: Col[] }) {
         {i === 0 && /Provisional/.test(c.label) ? 'not computed' : '—'}
       </td>
     ) : (
-      <td key={i} className="num mono" style={strong && i === last ? { fontWeight: 600 } : undefined}>
+      <td key={i} className="num" style={strong && i === last ? { fontWeight: 600 } : undefined}>
         {fmt(v)}
       </td>
     );
@@ -253,7 +316,7 @@ function MarksTable({ cols }: { cols: Col[] }) {
       label: 'Shift mean · SD',
       render: (c, i) =>
         c.shiftMean == null ? cell(c, i, null, num) : (
-          <td key={i} className="num mono">
+          <td key={i} className="num">
             {meanSd(c.shiftMean, c.shiftSd, i > 0 ? cols[i - 1].shiftSd : undefined)}
           </td>
         ),
@@ -262,7 +325,7 @@ function MarksTable({ cols }: { cols: Col[] }) {
       label: 'All shifts mean · SD',
       render: (c, i) =>
         c.allMean == null ? cell(c, i, null, num) : (
-          <td key={i} className="num mono">
+          <td key={i} className="num">
             {meanSd(c.allMean, c.allSd)}
           </td>
         ),
@@ -307,7 +370,7 @@ function ChangesTable({ rows }: { rows: any[] }) {
   const total = rows.reduce((s, r) => s + (marks(r, 'after') - marks(r, 'before')), 0);
   return (
     <>
-      <p className="small muted">These are the key changes that touched your sheet.</p>
+      <p className="small muted">These are the answer-key changes that touched your sheet.</p>
       <div className="tbl-wrap">
         <table className="t" style={{ minWidth: 600 }}>
           <thead>
@@ -331,9 +394,9 @@ function ChangesTable({ rows }: { rows: any[] }) {
                   <th scope="row" className="mono">{pick(r, 'q', 'questionNo')}</th>
                   <td>{pick(r, 'change', 'description')}</td>
                   <td className="mono">{marked === '-' ? 'blank' : marked === '*' ? 'several' : marked}</td>
-                  <td className="num mono">{signed(b)}</td>
-                  <td className="num mono">{signed(a)}</td>
-                  <td className={`num mono ${d > 0 ? 'up' : d < 0 ? 'down' : ''}`}>{signed(d)}</td>
+                  <td className="num">{signed(b)}</td>
+                  <td className="num">{signed(a)}</td>
+                  <td className={`num ${d > 0 ? 'up' : d < 0 ? 'down' : ''}`}>{signed(d)}</td>
                 </tr>
               );
             })}
@@ -345,7 +408,7 @@ function ChangesTable({ rows }: { rows: any[] }) {
               <td />
               <td />
               <td />
-              <td className="num mono">{signed(total)}</td>
+              <td className="num">{signed(total)}</td>
             </tr>
           </tfoot>
         </table>

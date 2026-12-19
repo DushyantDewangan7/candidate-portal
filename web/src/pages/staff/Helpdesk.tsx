@@ -13,13 +13,13 @@ export function HelpdeskPage() {
     setId(input.trim());
   };
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>Helpdesk</h1>
           <p className="meta">One candidate at a time. Everything here is read-only.</p>
         </div>
-        <form className="inline-form" onSubmit={onSubmit} role="search" style={{ minWidth: 320 }}>
+        <form className="inline-form" onSubmit={onSubmit} role="search" style={{ minWidth: 'min(360px, 100%)' }}>
           <Field label="Candidate id" htmlFor="cid">
             <input id="cid" type="search" className="mono" placeholder="C0000001" value={input} onChange={(e) => setInput(e.target.value)} />
           </Field>
@@ -28,7 +28,7 @@ export function HelpdeskPage() {
           </button>
         </form>
       </div>
-      {id ? <Lookup key={id} id={id} /> : <p className="muted">Enter a candidate id to see their application, seat, admit card, messages and marks.</p>}
+      {id ? <Lookup key={id} id={id} /> : <p className="note">Enter a candidate id to see their application, seat, admit card, messages and marks.</p>}
     </main>
   );
 }
@@ -50,8 +50,8 @@ function Lookup({ id }: { id: string }) {
   const s: any = seat.data;
   return (
     <>
-      <div className="row">
-        <Section n={1} title="Application" className="col" tools={a && <StatusStamp status={a.status} small={false} />}>
+      <div className="grid">
+        <Section icon="file" title="Application" tools={a && <StatusStamp status={a.status} small={false} />}>
           <Panel state={app} what="The application" notFound={<p>No application for <span className="mono">{id}</span>.</p>}>
             {() => (
               <DL
@@ -71,7 +71,7 @@ function Lookup({ id }: { id: string }) {
             )}
           </Panel>
         </Section>
-        <Section n={2} title="Seat" className="col">
+        <Section icon="seat" title="Seat">
           <Panel state={seat} what="The seat" notFound={<p className="muted">No seat allocated yet.</p>}>
             {() => (
               <DL
@@ -87,7 +87,7 @@ function Lookup({ id }: { id: string }) {
             )}
           </Panel>
         </Section>
-        <Section n={3} title="Admit card" className="col" tools={card.data ? <StatusStamp status={pick(card.data, 'status')} small={false} /> : undefined}>
+        <Section icon="card" title="Admit card" tools={card.data ? <StatusStamp status={pick(card.data, 'status')} small={false} /> : undefined}>
           <Panel state={card} what="The admit card" notFound={<p className="muted">No card yet.</p>}>
             {(c: any) => (
               <div className="stack">
@@ -129,8 +129,8 @@ function Lookup({ id }: { id: string }) {
         </Section>
       </div>
 
-      <div className="row">
-        <Section n={4} title="Messages sent" className="col-2">
+      <div className="grid-main">
+        <Section icon="bell" title="Messages sent">
           <Panel state={notes} what="Messages">
             {(d) => (
               <Table
@@ -146,7 +146,7 @@ function Lookup({ id }: { id: string }) {
                     render: (n: any) =>
                       arr(n, 'attempts')
                         .map((t: any) => `${t.channel === 'WHATSAPP' ? 'WhatsApp' : t.channel} ${String(t.status).toLowerCase()}${t.deliveredAt ? ` ${dateTime(t.deliveredAt)}` : ''}${t.lastError ? ` (${t.lastError})` : ''}`)
-                        .join(' · ') || (n.releaseAt ? `held until ${dateTime(n.releaseAt)}` : '—'),
+                        .join('; ') || (n.releaseAt ? `held until ${dateTime(n.releaseAt)}` : '—'),
                   },
                   { key: 'status', label: 'Status', render: (n: any) => <StatusStamp status={n.status} /> },
                 ]}
@@ -154,7 +154,7 @@ function Lookup({ id }: { id: string }) {
             )}
           </Panel>
         </Section>
-        <Section n={5} title="Answer sheet" className="col">
+        <Section icon="scan" title="Answer sheet">
           <Panel state={sheet} what="The answer sheet" notFound={(e) => <p className="muted">{e.message}.</p>}>
             {(d) => (
               <ul className="ruled">
@@ -176,7 +176,7 @@ function Lookup({ id }: { id: string }) {
         </Section>
       </div>
 
-      <Section n={6} title="Why the marks changed">
+      <Section icon="award" title="Why the marks changed">
         <Panel state={explain} what="The marks explanation" notFound={(e) => <p className="muted">{e.message}.</p>}>
           {(x: any) => (
             <div className="stack">

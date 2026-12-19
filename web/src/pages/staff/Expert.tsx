@@ -30,7 +30,7 @@ export function ExpertPage() {
   };
 
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>Answer keys</h1>
@@ -49,9 +49,10 @@ export function ExpertPage() {
       </div>
 
       <Section
-        n={1}
+        id="key"
+        icon="key"
         title={`Key for shift ${shiftId}`}
-        tools={k ? <><StatusStamp status={pick(k, 'status')} small={false} />{pick(k, 'version') != null && <span className="mono small">v{pick(k, 'version')}</span>}</> : undefined}
+        tools={k ? <><StatusStamp status={pick(k, 'status')} small={false} />{pick(k, 'version') != null && <span className="chip">v{pick(k, 'version')}</span>}</> : undefined}
       >
         <Panel state={key} what="The current key" notFound={<p className="small muted">No key published for this shift yet. Type or paste one below.</p>}>
           {() => (
@@ -61,8 +62,8 @@ export function ExpertPage() {
             </p>
           )}
         </Panel>
-        <div className="row">
-          <div className="col stack">
+        <div className="grid-main even">
+          <div className="stack">
             <Field label={`Answers 1 to ${QUESTIONS}`} htmlFor="keytext" hint="Ten per line is easiest to check. A B C D; ? drops a question; A|D accepts both.">
               <textarea
                 id="keytext"
@@ -97,14 +98,14 @@ export function ExpertPage() {
             </div>
             <p className="hint">The provisional key opens objections. The final key is what marks are scored on; scoring re-runs for every sheet of the shift.</p>
           </div>
-          <div className="col-2 stack">
+          <div className="box stack">
             <span className="caps">Check before publishing</span>
             {parsed.tokens.length ? <AnswerGrid tokens={parsed.tokens} bad={parsed.bad} label="Parsed answers" /> : <p className="small muted">The parsed key shows here as you type.</p>}
           </div>
         </div>
       </Section>
 
-      <Section n={2} title={`Objections for shift ${shiftId}`}>
+      <Section id="objections" icon="flag" title={`Objections for shift ${shiftId}`}>
         <Panel state={objections} what="Objections">
           {(d) => {
             const list: any[] = arr(d, 'objections');
@@ -122,17 +123,17 @@ export function ExpertPage() {
                   { key: 'key', label: 'Key now', mono: true, render: (r: any) => { const e = entries.find((x) => x.q === r.q); return e ? (e.dropped ? 'dropped' : e.correct.join(' or ')) : '—'; } },
                   { key: 'n', label: 'Objections', num: true, render: (r: any) => num(r.items.length) },
                   { key: 'paid', label: 'Paid', num: true, render: (r: any) => num(r.items.filter((o: any) => o.status !== 'AWAITING_PAYMENT').length) },
-                  { key: 'claims', label: 'Claims (first three)', render: (r: any) => r.items.slice(0, 3).map((o: any) => o.claim).join(' · ') },
-                  { key: 'status', label: 'Decision', render: (r: any) => { const decided = r.items.find((o: any) => o.status === 'UPHELD' || o.status === 'REJECTED'); return decided ? <StatusStamp status={decided.status} /> : <Stamp tone="neutral" small>open</Stamp>; } },
+                  { key: 'claims', label: 'Claims (first three)', render: (r: any) => <span className="small">{r.items.slice(0, 3).map((o: any) => o.claim).join('; ')}</span> },
+                  { key: 'status', label: 'Decision', render: (r: any) => { const decided = r.items.find((o: any) => o.status === 'UPHELD' || o.status === 'REJECTED'); return decided ? <StatusStamp status={decided.status} /> : <Stamp tone="info" small>Open</Stamp>; } },
                 ]}
               />
             );
           }}
         </Panel>
-        <p className="small muted">An objection is upheld when the final key changes or drops that question; paid fees for upheld objections are refunded automatically.</p>
+        <p className="hint">An objection is upheld when the final key changes or drops that question; paid fees for upheld objections are refunded automatically.</p>
       </Section>
 
-      <Section n={3} title="Published key versions">
+      <Section id="versions" icon="list" title="Published key versions">
         <Panel state={versions} what="Key versions">
           {(d) => (
             <Table

@@ -17,7 +17,7 @@ export function FinancePage() {
   const byKind = Object.entries((L?.byKind ?? {}) as Record<string, any>).map(([kind, v]) => ({ kind, ...v }));
 
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>Finance</h1>
@@ -25,21 +25,21 @@ export function FinancePage() {
         </div>
       </div>
 
-      <Section n={1} title="Ledger" tools={<Updated at={ledger.at} />}>
+      <Section id="ledger" icon="book" title="Ledger" tools={<Updated at={ledger.at} />}>
         <Panel state={ledger} what="The ledger summary">
           {() => (
             <div className="stack">
               <Kpis
                 items={[
-                  { label: 'Collected', value: paise(L.collectedPaise) },
-                  { label: 'Refunded', value: paise(L.refundedPaise) },
-                  { label: 'Net', value: paise(L.netPaise) },
-                  { label: 'Attempts pending over 2 min', value: num(pick(L, 'exceptions.attemptsPendingOver2Min')), tone: Number(pick(L, 'exceptions.attemptsPendingOver2Min')) > 0 ? 'warn' : 'ok' },
-                  { label: 'Callbacks not yet confirmed', value: num(pick(L, 'exceptions.unverifiedCallbacks')), tone: Number(pick(L, 'exceptions.unverifiedCallbacks')) > 0 ? 'warn' : 'ok' },
+                  { label: 'Collected', value: paise(L.collectedPaise), icon: 'rupee' },
+                  { label: 'Refunded', value: paise(L.refundedPaise), icon: 'refresh' },
+                  { label: 'Net', value: paise(L.netPaise), icon: 'book' },
+                  { label: 'Attempts pending over 2 min', value: num(pick(L, 'exceptions.attemptsPendingOver2Min')), tone: Number(pick(L, 'exceptions.attemptsPendingOver2Min')) > 0 ? 'warn' : 'ok', icon: 'clock' },
+                  { label: 'Callbacks not yet confirmed', value: num(pick(L, 'exceptions.unverifiedCallbacks')), tone: Number(pick(L, 'exceptions.unverifiedCallbacks')) > 0 ? 'warn' : 'ok', icon: 'alert' },
                 ]}
               />
-              <div className="row">
-                <div className="col">
+              <div className="grid">
+                <div className="stack tight">
                   <Table
                     rows={byKind}
                     caption="Ledger entries by kind"
@@ -50,9 +50,9 @@ export function FinancePage() {
                       { key: 'amountPaise', label: 'Amount', num: true, render: (r: any) => paise(r.amountPaise) },
                     ]}
                   />
-                  <p className="small muted" style={{ paddingTop: 8 }}>A duplicate capture is money the gateway took twice; it is refunded automatically and shows as a duplicate refund.</p>
+                  <p className="hint">A duplicate capture is money the gateway took twice; it is refunded automatically and shows as a duplicate refund.</p>
                 </div>
-                <div className="col">
+                <div>
                   <Table
                     rows={arr(L, 'orders')}
                     caption="Orders by purpose and status"
@@ -64,7 +64,7 @@ export function FinancePage() {
                     ]}
                   />
                 </div>
-                <div className="col">
+                <div>
                   <Table
                     rows={arr(L, 'refunds')}
                     caption="Refunds"
@@ -83,15 +83,17 @@ export function FinancePage() {
         </Panel>
       </Section>
 
-      <Section n={2} title="Orders" tools={<><span className="small muted">{orders.data ? `${num(pick(orders.data, 'total'))} matching` : ''}</span><Updated at={orders.at} /></>}>
-        <div className="actions tight" role="group" aria-label="Filter by status">
-          {statuses.map((s) => (
-            <button key={s || 'all'} type="button" className="btn sm" aria-pressed={status === s} onClick={() => setStatus(s)} style={status === s ? { background: 'var(--ink)', color: '#fff' } : undefined}>
-              {s ? humanize(s) : 'All statuses'}
-            </button>
-          ))}
+      <Section id="orders" icon="list" title="Orders" tools={<><span className="small muted">{orders.data ? `${num(pick(orders.data, 'total'))} matching` : ''}</span><Updated at={orders.at} /></>}>
+        <div className="actions tight">
+          <div className="btn-group" role="group" aria-label="Filter by status">
+            {statuses.map((s) => (
+              <button key={s || 'all'} type="button" className="btn sm" aria-pressed={status === s} onClick={() => setStatus(s)}>
+                {s ? humanize(s) : 'All statuses'}
+              </button>
+            ))}
+          </div>
           <label className="visually-hidden" htmlFor="purpose">Purpose</label>
-          <select id="purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} style={{ width: 'auto', minHeight: 36 }}>
+          <select id="purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} style={{ width: 'auto', height: 34, fontSize: 14 }}>
             <option value="">Any purpose</option>
             <option value="EXAM_FEE">Exam fee</option>
             <option value="OBJECTION">Objection</option>

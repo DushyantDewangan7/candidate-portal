@@ -3,7 +3,7 @@ import { api } from '../api';
 import { useLoad } from '../hooks';
 import { dateOnly, dateTime, pick } from '../fmt';
 import { reportingTime, shiftText } from '../reference';
-import { Crest, DL, Problem } from '../ui';
+import { AppBar, DL, Icon, Problem } from '../ui';
 
 /** Public QR check page: phone first, masked details only. */
 export function VerifyPage() {
@@ -14,15 +14,15 @@ export function VerifyPage() {
   const checkedAt = clock.data ? new Date((clock.data as any).now).getTime() : check.at ?? Date.now();
 
   return (
-    <div className="verify">
-      <header className="verify-head">
-        <Crest size={36} />
-        <div className="brand-text">
-          <span className="kicker">ParikshaHub</span>
-          <span className="t1">Admit card check</span>
+    <>
+      <a className="skip" href="#main">Skip to content</a>
+      <AppBar showUser={false} />
+      <main id="main" className="page narrow">
+        <div className="card verify-card" aria-live="polite">
+        <div className="sec-head">
+          <h2>Admit card check</h2>
+          <span className="small muted">Masked details only</span>
         </div>
-      </header>
-      <main id="main" className="verify-body" aria-live="polite">
         {check.data === undefined && !check.error && <p className="loading">Checking the card…</p>}
         {check.error && check.error.status !== 404 && check.error.status !== 400 && (
           <>
@@ -32,8 +32,9 @@ export function VerifyPage() {
         )}
         {check.error && (check.error.status === 404 || check.error.status === 400) && <Unknown checkedAt={checkedAt} />}
         {check.data !== undefined && <Verdict d={check.data} checkedAt={checkedAt} />}
+        </div>
       </main>
-    </div>
+    </>
   );
 }
 
@@ -43,7 +44,7 @@ function Unknown({ checkedAt }: { checkedAt: number }) {
       <div className="verdict tone-danger">
         <CrossIcon />
         <h1>Not recognised</h1>
-        <span className="when mono">Checked {dateTime(checkedAt)} IST</span>
+        <span className="when">Checked {dateTime(checkedAt)} IST</span>
       </div>
       <p className="note danger">
         <strong>Do not admit with this card.</strong> This code does not match any admit card the Board issued.
@@ -86,24 +87,25 @@ function Verdict({ d, checkedAt }: { d: any; checkedAt: number }) {
         ) : !valid && pick(d, 'reason') ? (
           <span className="when">{pick(d, 'reason')}</span>
         ) : null}
-        <span className="when mono">Checked {dateTime(checkedAt)} IST</span>
+        <span className="when">Checked {dateTime(checkedAt)} IST</span>
       </div>
       <DL
         rows={[
-          ['Roll number', <span className="mono">{pick(d, 'rollNo', 'roll') ?? '—'}</span>],
+          ['Roll number', <span className="chip">{pick(d, 'rollNo', 'roll') ?? '—'}</span>],
           ['Name', pick(d, 'name', 'maskedName') ?? '—'],
           valid && (centreId || centreName || typeof centre === 'string')
             ? ['Centre', <>{centreId && <span className="mono">{centreId}</span>}{centreId && centreName ? ' · ' : ''}{centreName ?? (typeof centre === 'string' ? centre : '')}</>]
             : null,
-          valid && shiftId ? ['Shift', <>{shiftText(shiftId)} · report by <span className="mono">{reportingTime(shiftId)}</span></>] : null,
-          valid && (room || seat) ? ['Seat', <>Room <span className="mono">{room ?? '—'}</span> · seat <span className="mono">{seat ?? '—'}</span></>] : null,
+          valid && shiftId ? ['Shift', <>{shiftText(shiftId)}, report by <strong className="tnum">{reportingTime(shiftId)}</strong></>] : null,
+          valid && (room || seat) ? ['Seat', <>Room <strong className="tnum">{room ?? '—'}</strong>, seat <strong className="tnum">{seat ?? '—'}</strong></>] : null,
           version != null ? ['Card', `Version ${version}${latest != null ? ` of ${latest}` : ''}${!valid && (status === 'REPLACED' || status === 'SUPERSEDED') ? ' · replaced' : ''}`] : null,
         ]}
       />
       {valid ? (
         <>
-          <p className="note" style={{ fontSize: 14, color: 'var(--ink)' }}>
-            The photo is not shown here. Match the candidate's face with the photo printed on the card.
+          <p className="note info" style={{ display: 'flex', gap: 10 }}>
+            <Icon name="user" size={18} />
+            <span>The photo is not shown here. Match the candidate's face with the photo printed on the card.</span>
           </p>
           <p className="small muted">This page shows only what is needed to check a card. Invigilators who <Link to="/login">sign in</Link> can see more.</p>
         </>
@@ -122,18 +124,16 @@ function Verdict({ d, checkedAt }: { d: any; checkedAt: number }) {
 
 function OkIcon() {
   return (
-    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M7 12.5l3.5 3.5L17 9" />
-    </svg>
+    <span className="icon-ring">
+      <Icon name="check" size={28} strokeWidth={2.5} />
+    </span>
   );
 }
 
 function CrossIcon() {
   return (
-    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" />
-    </svg>
+    <span className="icon-ring">
+      <Icon name="x" size={28} strokeWidth={2.5} />
+    </span>
   );
 }

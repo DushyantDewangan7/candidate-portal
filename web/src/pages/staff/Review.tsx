@@ -44,7 +44,7 @@ export function ReviewPage() {
   const conflicts: any[] = arr(task, 'conflictingImages');
 
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>Manual sheet review</h1>
@@ -57,10 +57,10 @@ export function ReviewPage() {
         {() => (
           <Kpis
             items={[
-              { label: 'Waiting', value: num(st?.open), tone: Number(st?.open) === 0 ? 'ok' : undefined },
-              { label: 'Done', value: num(st?.done) },
-              { label: 'Unreadable · open', value: num(pick(st, 'byKind.UNREADABLE.open')) },
-              { label: 'Conflicting image · open', value: num(pick(st, 'byKind.CONFLICT.open')) },
+              { label: 'Waiting', value: num(st?.open), tone: Number(st?.open) === 0 ? 'ok' : undefined, icon: 'clock', sub: 'Sheets to type in' },
+              { label: 'Done', value: num(st?.done), icon: 'check', sub: 'Reviewed and scored' },
+              { label: 'Unreadable, open', value: num(pick(st, 'byKind.UNREADABLE.open')), icon: 'scan' },
+              { label: 'Conflicting image, open', value: num(pick(st, 'byKind.CONFLICT.open')), icon: 'alert' },
             ]}
           />
         )}
@@ -69,10 +69,10 @@ export function ReviewPage() {
       <Panel state={queue} what="The review queue">
         {() =>
           !task ? (
-            <p className="note">Nothing to review. New sheets appear here by themselves.</p>
+            <p className="note ok">Nothing to review. New sheets appear here by themselves.</p>
           ) : (
-            <div className="row">
-              <Section n={1} title={<>Sheet <span className="mono">{task.serial ?? sheetId}</span></>} className="col-2" tools={<Stamp tone="warn">{task.kind === 'CONFLICT' ? 'Two different images' : 'Unreadable'}</Stamp>}>
+            <div className="grid-main">
+              <Section icon="scan" title={<>Sheet <span className="chip">{task.serial ?? sheetId}</span></>} tools={<Stamp tone="warn">{task.kind === 'CONFLICT' ? 'Two different images' : 'Unreadable'}</Stamp>}>
                 <DL
                   rows={[
                     ['Reason', humanize(task.flagReason ?? task.kind)],
@@ -94,7 +94,7 @@ export function ReviewPage() {
                 ))}
               </Section>
 
-              <Section n={2} title="Responses" className="col">
+              <Section icon="file" title="Responses">
                 <div className="form-grid">
                   <Field label="Candidate id" htmlFor="rv-cand" hint="Only if the reader could not read it">
                     <input id="rv-cand" type="text" className="mono" value={candidateId} onChange={(e) => setCandidateId(e.target.value)} />
@@ -128,12 +128,12 @@ export function ReviewPage() {
       </Panel>
 
       {tasks.length > 1 && (
-        <Section n={3} title="Waiting" tools={<span className="small muted">{tasks.length} of {num(pick(queue.data, 'open'))} shown</span>}>
+        <Section icon="list" title="Waiting" tools={<span className="small muted">{tasks.length} of {num(pick(queue.data, 'open'))} shown</span>}>
           <ul className="ruled">
             {tasks.map((t) => (
               <li key={t.taskId ?? t.sheetId} className="actions" style={{ justifyContent: 'space-between' }}>
                 <span>
-                  <span className="mono">{t.serial ?? t.sheetId}</span> <span className="muted small">{humanize(t.kind)} · {dateTime(t.createdAt)}</span>
+                  <span className="mono">{t.serial ?? t.sheetId}</span> <span className="muted small">{humanize(t.kind)}, {dateTime(t.createdAt)}</span>
                 </span>
                 <button type="button" className="btn sm" aria-pressed={t.sheetId === sheetId} onClick={() => setSelected(t.sheetId)}>
                   {t.sheetId === sheetId ? 'Open now' : 'Open'}

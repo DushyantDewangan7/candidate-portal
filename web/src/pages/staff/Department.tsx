@@ -3,7 +3,7 @@ import { api, useSession } from '../../api';
 import { useAction, useLoad } from '../../hooks';
 import { arr, dateTime, num } from '../../fmt';
 import { departmentName } from '../../reference';
-import { Panel, Problem, Section, StatusStamp, Table, Updated } from '../../ui';
+import { Panel, Problem, Section, Stamp, StatusStamp, Table, Updated } from '../../ui';
 
 interface Row {
   key: string;
@@ -56,24 +56,24 @@ export function DepartmentPage() {
   const lost = rows.filter((r) => r.from === dept && r.to !== dept).length;
 
   return (
-    <main id="main" className="wrap page">
+    <main id="main" className="page">
       <div className="page-head">
         <div>
           <h1>{dept ? departmentName(dept) : 'Department'}</h1>
-          <p className="meta mono">{dept || 'No department on this login'}</p>
+          <p className="meta"><span className="chip">{dept || 'No department on this login'}</span></p>
         </div>
-        <p className="small muted" style={{ maxWidth: 520 }}>
+        <p className="small muted" style={{ maxWidth: 480 }}>
           We push each change to your webhook in sequence order, signed, and retry for 7 days. This feed is the same list with the same signatures, for catching up after downtime.
         </p>
       </div>
 
       <Section
-        n={1}
+        icon="landmark"
         title="Selection changes"
         tools={
           <>
             <span className="small muted">
-              Up to sequence <span className="mono">{num(lastSeq)}</span> · <span className="mono">{num(gained)}</span> joined · <span className="mono">{num(lost)}</span> left
+              Up to sequence <strong className="tnum" style={{ color: 'var(--ink)' }}>{num(lastSeq)}</strong>, <strong className="tnum tone-ok">{num(gained)}</strong> joined, <strong className="tnum tone-danger">{num(lost)}</strong> left
             </span>
             <Updated at={first.at} />
             <button type="button" className="btn sm" disabled={more.busy} onClick={() => more.run()}>
@@ -102,9 +102,9 @@ export function DepartmentPage() {
                     r.voided ? (
                       <span className="muted">Revision withdrawn before its minute: nothing changes</span>
                     ) : r.to === dept ? (
-                      <span className="tone-ok strong">Selected for you{r.from ? ` (was ${r.from})` : ''}</span>
+                      <span className="title-line" style={{ gap: 6 }}><Stamp tone="ok" small>Joined</Stamp><span>Selected for you{r.from ? ` (was ${r.from})` : ''}</span></span>
                     ) : r.from === dept ? (
-                      <span className="tone-danger strong">No longer selected for you{r.to ? ` (now ${r.to})` : ''}</span>
+                      <span className="title-line" style={{ gap: 6 }}><Stamp tone="danger" small>Left</Stamp><span>No longer selected for you{r.to ? ` (now ${r.to})` : ''}</span></span>
                     ) : (
                       `${r.from ?? 'none'} → ${r.to ?? 'none'}`
                     ),
