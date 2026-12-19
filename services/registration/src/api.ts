@@ -155,6 +155,24 @@ export function buildApi(db: Db): Router {
     res.json(result);
   });
 
+  /** A sample of (candidateId, dob) pairs for the load test and the scenario runner. */
+  r.get('/internal/sample', requireAuth('ops'), async (req, res) => {
+    const count = Math.min(Number(req.query.count ?? 100), 10_000);
+    const rows = await db
+      .select({ candidateId: applications.candidateId, dob: applications.dob, name: applications.name })
+      .from(applications)
+      .where(eq(applications.status, 'CONFIRMED'))
+      .orderBy(applications.candidateId)
+      .limit(count);
+    res.json({ candidates: rows });
+  });
+
+  /** Counts for the seed tool and ops. */
+  r.get('/internal/stats', requireAuth('ops', 'controller'), async (_req, res) => {
+    const rows = await db.execute(sql`select status, count(*)::int as n from applications group by status`);
+    res.json(Object.fromEntries((rows as any).rows.map((x: any) => [x.status, x.n])));
+  });
+
   return r;
 }
 
