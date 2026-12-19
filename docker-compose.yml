@@ -363,7 +363,7 @@ services:
     environment:
       <<: *node-env
       SEED: "42"
-      SEED_CANDIDATES: "20000"
+      SEED_CANDIDATES: "10000"
     depends_on:
       registration: { condition: service_healthy }
       payments: { condition: service_healthy }
