@@ -33,13 +33,25 @@ export function createDb(service: ServiceName, schema?: Record<string, unknown>)
  * service can start at once without racing on DDL.
  */
 export async function migrateDb(database: Database, service: ServiceName, migrationsFolder: string): Promise<void> {
-  const client = await database.pool.connect();
+  const client = await connectWithRetry(database.pool);
   try {
     await client.query('select pg_advisory_lock(hashtext($1))', [`migrate:${service}`]);
     await drizzleMigrate(database.db, { migrationsFolder });
   } finally {
     await client.query('select pg_advisory_unlock(hashtext($1))', [`migrate:${service}`]).catch(() => {});
     client.release();
+  }
+}
+
+/** Waits for Postgres at start-up (it may still be starting or restarting) instead of crashing. */
+async function connectWithRetry(pool: pg.Pool, attempts = 60): Promise<pg.PoolClient> {
+  for (let i = 1; ; i++) {
+    try {
+      return await pool.connect();
+    } catch (err) {
+      if (i >= attempts) throw err;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
   }
 }
 
