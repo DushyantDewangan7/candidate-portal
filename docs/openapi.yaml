@@ -170,10 +170,36 @@ paths:
   "/payments/orders/{id}/pay":
     post:
       tags: ["payments"]
-      summary: "Pay. 202 PROCESSING when the gateway is slow: do not pay again; the order settles by status query"
+      summary: "Pay. 202 PROCESSING when the gateway is slow: do not pay again; the order settles by status query. With Dodo Payments: 202 CHECKOUT with checkoutUrl, the hosted page for this attempt (pressing again returns the same page)"
       description: "Roles: candidate"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "OK" }
+        "4XX": { description: "Error", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  "/payments/orders/{id}/refresh":
+    post:
+      tags: ["payments"]
+      summary: "Ask the gateway about this order now (same settlement as the worker). Used when a candidate returns from a hosted checkout. Never charges"
+      description: "Roles: candidate (own), finance, ops"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "OK" }
+        "4XX": { description: "Error", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  "/payments/gateway":
+    get:
+      tags: ["payments"]
+      summary: "Which payment gateway this deployment uses: sim (default) or dodo (Dodo Payments test mode)"
+      security: []
+      responses:
+        "200": { description: "OK" }
+        "4XX": { description: "Error", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  "/payments/gateway/dodo/webhook":
+    post:
+      tags: ["payments"]
+      summary: "Dodo Payments webhook (only with PAYMENT_GATEWAY=dodo). Standard Webhooks headers webhook-id, webhook-timestamp, webhook-signature = v1,base64 HMAC-SHA256(secret, \"id.timestamp.raw body\"); timestamps over 5 min old are refused. Only triggers a status query"
+      security: []
       responses:
         "200": { description: "OK" }
         "4XX": { description: "Error", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

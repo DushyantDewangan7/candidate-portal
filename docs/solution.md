@@ -147,6 +147,8 @@ flowchart LR
 
 **ADR-12. Drizzle with SQL migrations per service.** Each service has its own schema file and generated migrations, applied at start-up under an advisory lock so replicas can start together.
 
+**ADR-13. Dodo Payments test mode as an optional second gateway.** The payments service talks to a `GatewayClient` (charge, status, refund). The simulator stays the default because the brief asks for injectable failures and a reviewer needs no keys. Dodo (hosted checkout) is selected with `PAYMENT_GATEWAY=dodo` and a key from a git-ignored `.env`. Its adapter maps "charge" to opening a checkout session for the attempt (idempotency key = attempt id) and "status" to `GET /checkouts/{id}` then `GET /payments/{id}`; only a `succeeded` payment is a capture, and an unpaid or declined session stays pending until it expires (the candidate can retry on the same page). Because settlement still goes through `reconcileOrder`, every money rule (one charge per order, duplicate captures refunded, refunds exactly once) is the same code for both gateways. Webhooks are hints, verified with Standard Webhooks signatures.
+
 ## 5. Invariants: how each is enforced
 
 | # | Invariant | Enforced by | Proved by |
@@ -164,7 +166,7 @@ flowchart LR
 
 ## 6. Scenarios: status
 
-All 18 scenarios pass end to end on a stack started from empty volumes (`docker compose down -v && docker compose up --build`, then `docker compose run --rm runner all --seed 42`, 19 Dec 2026). After every scenario the runner checks all 33 invariants of the 8 services: 594 checks, all held. Each scenario's logic is also covered by the owning service's automated tests (141 tests pass; 1 full-scale benchmark is skipped unless `FULL_SCALE=1`).
+All 18 scenarios pass end to end on a stack started from empty volumes (`docker compose down -v && docker compose up --build`, then `docker compose run --rm runner all --seed 42`, 19 Dec 2026). After every scenario the runner checks all 33 invariants of the 8 services: 594 checks, all held. Each scenario's logic is also covered by the owning service's automated tests (150 tests pass; 1 full-scale benchmark is skipped unless `FULL_SCALE=1`).
 
 | # | Scenario | Status | What the run showed (seed 42, 10,000 candidates) |
 |---|---|---|---|
@@ -205,6 +207,7 @@ Honest list, most important first.
 - **Result lookup rate limit is per client IP.** Behind carrier-grade NAT many candidates share an address, so the limit must be generous (configurable); a per-roll-number limit would be a better second key.
 - **Selection is simplified:** a merit-order walk over each candidate's department preferences. Reservation categories and post-level rules are not modelled.
 - **Admit cards show the district, not the street address**, because the seat event does not carry the centre address (an additive contract change would fix it).
+- **Dodo Payments is test mode only and lightly exercised.** One end-to-end test payment was taken through Dodo's test checkout and settled correctly (one ledger charge, one FeePaid, application confirmed, invariants held); the adapter's mapping, refunds and webhook signatures are covered by unit tests against a fake Dodo API, and the settlement path by an integration test. Refunds and webhooks were not exercised against Dodo itself, and the scenario runner only drives the simulator.
 - **Department secrets** are derived from one base secret for the demo; production would store one secret per department in a vault.
 - **The UI is deliberately plain.** There is no attendance entry form (the API and the runner do it).
 - **One intermittent test.** In one of eight full test-suite runs, the notifications test "result messages are held until the minute" failed once; it passed in every other full run and in five isolated runs. Not yet explained; likely a timing assumption in the test.

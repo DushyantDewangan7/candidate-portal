@@ -58,6 +58,27 @@ docker compose logs -f admit-card-worker             # every line carries a trac
 - **Trace a request:** every response has an `x-trace-id` header; the same id is on every event and job it caused. `GET http://localhost:8080/api/ops/traces/<id>` (or the ops console) shows it across services.
 - **Service ports** on localhost: registration 4001, payments 4002, exam-ops 4003, admit-cards 4004, scanning 4005, scoring 4006, notifications 4007, ops 4009; simulators 4101–4105; S3 8333. public-query has no host port (so it can scale): use http://localhost:8080/api/public-query/…
 
+## Payments: the simulator, or Dodo Payments test mode
+
+By default payments go to the **payment-gateway simulator**, which has the fault switches the scenarios need (time-outs, duplicate and late callbacks, disagreeing status queries, double captures). Nothing to configure.
+
+To take real test-mode payments through [Dodo Payments](https://docs.dodopayments.com) instead, create a `.env` next to `docker-compose.yml` (it is git-ignored; never commit a key):
+
+```bash
+PAYMENT_GATEWAY=dodo
+DODO_API_KEY=<your Dodo test-mode API key>
+# optional
+DODO_WEBHOOK_SECRET=whsec_...         # only if Dodo can reach you (see below)
+DODO_PRODUCT_EXAM_FEE=pdt_...         # otherwise products are found by name, or created once
+DODO_PRODUCT_OBJECTION=pdt_...
+```
+
+then `docker compose up -d payments payments-worker`. Pressing **Pay** sends the candidate to Dodo's test checkout (test card `4576 2389 1277 1450`, any future expiry, CVV `123`) and back to the fee page, which asks payments to check with Dodo. The money rules do not change: an order is settled only by asking Dodo for the session and payment (never by the redirect or the webhook), one checkout session per attempt (idempotency key), pressing Pay again reopens the same page, refunds carry idempotency keys and check the payment's existing refunds first. The fee products are created tax-inclusive, so the amount charged is exactly ₹500 or ₹100.
+
+Webhooks are optional: Dodo cannot reach `localhost`, so locally the worker's status checks settle payments (within about a minute if the candidate closes the tab before returning). With a tunnel, point a Dodo webhook at `https://<tunnel>/api/payments/gateway/dodo/webhook` and set `DODO_WEBHOOK_SECRET`; deliveries are verified (Standard Webhooks signature) and only make the check happen sooner.
+
+Scenarios 1 and 9 inject faults into the simulator, so they stop with a clear message unless `PAYMENT_GATEWAY=sim`. Finance sees Dodo payments like any other: **Finance → Orders** and **Ledger** (log in as `finance`).
+
 ## Documents
 
 | Document | What is in it |

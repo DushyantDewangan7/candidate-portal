@@ -15,6 +15,7 @@ Per the hiring team's update there is no public deployment; the setup below is w
 | Redis | 1 instance (AOF) for queues, cache, clock, faults, traces | two managed clusters: one for queues (`noeviction`, AOF), one for cache (LRU) |
 | Object storage | SeaweedFS | S3 (sheets, admit cards, result files) with CloudFront for downloads |
 | Simulators | 5 containers | the real gateway, SMS and WhatsApp vendors, scanning hubs and departments |
+| Payment gateway | the simulator by default; Dodo Payments test mode with `PAYMENT_GATEWAY=dodo` (README) | Dodo live mode (or any hosted checkout) behind the same adapter; webhooks on, status checks kept as the source of truth |
 
 ## 2. Numbers measured on the local stack
 
