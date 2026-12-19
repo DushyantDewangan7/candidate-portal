@@ -108,18 +108,18 @@ async function lookup(_ctx: Ctx, c: { candidateId: string; dob: string }): Promi
   return res.json();
 }
 
-/** Publishes the first result revision if none is published yet (with result-day conditions on). */
-export async function ensurePublished(ctx: Ctx): Promise<any> {
-  const revs = await revisions(ctx);
-  const live = revs.find((r) => r.status === 'PUBLISHED');
-  if (live) return live;
+/**
+ * Stages the first result revision under result-day conditions:
+ * - S13: SMS first for everyone, and the SMS vendor silently loses 2%;
+ * - S14: the normalisation that gets published carries an error nobody has noticed yet
+ *   (shift 2's standard deviation taken 8% too high).
+ */
+async function stageFirstRevision(ctx: Ctx): Promise<any> {
   await ensureResultInputs(ctx);
   const controller = await ctx.as('controller');
-  // Result-day conditions for S13: SMS first for everyone, and the SMS vendor silently loses 2%.
   await ctx.setFaults('notifications', { firstChannel: 'sms' });
   await ctx.setFaults('sms', { dropRate: 0.02 });
-  // The normalisation that gets published carries an error nobody has noticed yet (S14 finds it):
-  // shift 2's standard deviation is taken 8% too high.
+  await ctx.clearFaults('scoring');
   const clean = (await controller.post<any>('scoring', '/normalisations', {})).normalisation;
   const sd = clean.params.perShift.S2.sd;
   await ctx.setFaults('scoring', { sdOverride_S2: Math.round(sd * 1.08 * 100) / 100 });
@@ -127,8 +127,18 @@ export async function ensurePublished(ctx: Ctx): Promise<any> {
   ctx.log(`normalisation v${wrong.version} computed (shift 2 SD ${wrong.params.perShift.S2.sd} instead of ${sd})`);
   const rev = await stage(ctx, 'First publication');
   await waitLoaded(ctx, rev.revisionNo);
-  await ctx.setClock(rev.visibleFrom);
-  await ctx.advanceClock(1000);
+  return rev;
+}
+
+/** The first revision exists (armed or published) and its minute has come. */
+export async function ensurePublished(ctx: Ctx): Promise<any> {
+  const revs = await revisions(ctx);
+  let rev = revs.filter((r) => r.status === 'PUBLISHED' || r.status === 'ARMED').sort((a, b) => a.revisionNo - b.revisionNo)[0];
+  if (!rev) rev = await stageFirstRevision(ctx);
+  if (new Date(rev.visibleFrom) > (await ctx.now())) {
+    await ctx.setClock(rev.visibleFrom);
+    await ctx.advanceClock(1000);
+  }
   return rev;
 }
 
@@ -222,18 +232,7 @@ export const s12: Scenario = {
   async run(ctx) {
     const sample = ((await ctx.ops.get<any>('registration', '/internal/sample?count=400')).candidates as any[]);
     let rev = (await revisions(ctx)).find((r) => r.status === 'ARMED' || r.status === 'PUBLISHED');
-    if (!rev) {
-      await ensureResultInputs(ctx);
-      const controller = await ctx.as('controller');
-      await ctx.setFaults('notifications', { firstChannel: 'sms' });
-      await ctx.setFaults('sms', { dropRate: 0.02 });
-      const clean = (await controller.post<any>('scoring', '/normalisations', {})).normalisation;
-      const sd = clean.params.perShift.S2.sd;
-      await ctx.setFaults('scoring', { sdOverride_S2: Math.round(sd * 1.08 * 100) / 100 });
-      await controller.post<any>('scoring', '/normalisations', {});
-      rev = await stage(ctx, 'First publication');
-      await waitLoaded(ctx, rev.revisionNo);
-    }
+    if (!rev) rev = await stageFirstRevision(ctx);
     if (rev.status === 'ARMED') {
       const before = await Promise.all(sample.slice(0, 50).map((c) => lookup(ctx, c)));
       ctx.check(before.every((r) => r.error === 404), 'one minute before: nobody sees a result (50 lookups, all "not published")');
@@ -258,7 +257,11 @@ export const s12: Scenario = {
     if (dockerAvailable()) {
       await startService('scoring');
       await startService('scoring-worker');
-      ctx.log('scoring restarted');
+      await ctx.waitFor('scoring to be back', async () => {
+        const r = await fetch(`${process.env.URL_SCORING ?? 'http://localhost:4006'}/health`).catch(() => null);
+        return r?.ok ?? false;
+      }, { timeoutMs: 120_000, intervalMs: 1000 });
+      ctx.log('scoring restarted and healthy');
     }
   },
   async cleanup() {

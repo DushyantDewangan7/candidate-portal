@@ -61,5 +61,8 @@ export function startHttp(app: Express, port: number, logger: Logger): Promise<S
       logger.info({ port }, 'http listening');
       resolve(server);
     });
+    // Longer than nginx's upstream keepalive (30 s), so nginx never reuses a socket we just closed.
+    server.keepAliveTimeout = 65_000;
+    server.headersTimeout = 66_000;
   });
 }
