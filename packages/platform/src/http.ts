@@ -15,6 +15,8 @@ export { HttpError };
 export function createApp(service: string, logger: Logger): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Behind nginx: take the client address from X-Forwarded-For (per-IP rate limits).
+  app.set('trust proxy', 1);
   app.use((req, res, next) => {
     const incoming = req.header('x-trace-id');
     const traceId = incoming && /^tr_[a-z0-9]{6,32}$/.test(incoming) ? incoming : newTraceId();

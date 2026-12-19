@@ -1,6 +1,6 @@
 // Platform tests use their own scratch database and Redis db 1, so they never touch service data.
-process.env.DATABASE_URL ??= 'postgres://platformtest:platformtest_pw@localhost:5432/platformtest';
-process.env.REDIS_URL ??= 'redis://localhost:6379/1';
+process.env.DATABASE_URL = `postgres://platformtest:platformtest_pw@${process.env.PGHOST ?? 'localhost'}:5432/platformtest`;
+process.env.REDIS_URL = `redis://${process.env.REDIS_HOST ?? 'localhost'}:6379/1`;
 process.env.SERVICE_NAME ??= 'payments';
 
 import { sql } from 'drizzle-orm';
