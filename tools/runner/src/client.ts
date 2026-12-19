@@ -1,7 +1,24 @@
 import { newTraceId, serviceUrl } from '@ph/platform';
 import type { ServiceName } from '@ph/contracts';
 
-export type Target = ServiceName | 'ops';
+export type Sim = 'sim:payment-gateway' | 'sim:sms' | 'sim:whatsapp' | 'sim:department' | 'sim:hub';
+export type Target = ServiceName | 'ops' | Sim;
+
+const simEnv: Record<Sim, [string, number]> = {
+  'sim:payment-gateway': ['PAYMENT_GATEWAY_URL', 4101],
+  'sim:sms': ['SMS_URL', 4102],
+  'sim:whatsapp': ['WHATSAPP_URL', 4103],
+  'sim:department': ['DEPARTMENT_URL', 4104],
+  'sim:hub': ['HUB_URL', 4105],
+};
+
+export function baseUrl(t: Target): string {
+  if (t.startsWith('sim:')) {
+    const [envName, port] = simEnv[t as Sim];
+    return process.env[envName] ?? `http://localhost:${port}`;
+  }
+  return serviceUrl(t as ServiceName | 'ops');
+}
 
 export class ApiError extends Error {
   constructor(
@@ -39,7 +56,7 @@ export class Api {
       headers['content-type'] = 'application/json';
       payload = JSON.stringify(body);
     }
-    const res = await fetch(`${serviceUrl(service)}${path}`, { method, headers, body: payload, signal: AbortSignal.timeout(120_000) });
+    const res = await fetch(`${baseUrl(service)}${path}`, { method, headers, body: payload, signal: AbortSignal.timeout(120_000) });
     const text = await res.text();
     let json: any = text;
     try {
