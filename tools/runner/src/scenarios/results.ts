@@ -338,6 +338,8 @@ export const s13: Scenario = {
   },
   async cleanup(ctx) {
     await ctx.clearFaults('sms');
+    // the SMS-first policy staged with the first revision is a result-day condition, not a default
+    await ctx.clearFaults('notifications');
   },
 };
 
