@@ -5,7 +5,7 @@ import { eventQueue, schemas, subscriptions, type EventEnvelope, type EventType,
 import type { Db } from './db';
 import { outbox } from './tables';
 import { clock } from './clock';
-import { currentTraceId, recordSpan } from './trace';
+import { currentTraceId, recordSpan, runWithTrace } from './trace';
 import { queue } from './jobs';
 import type { Logger } from './logger';
 
@@ -132,7 +132,7 @@ export async function relayOnce(db: Db, producer: ServiceName, batch = 500): Pro
     }
     const seqs = rows.map((r) => Number(r.seq));
     await tx.update(outbox).set({ publishedAt: sql`now()` }).where(inArray(outbox.seq, seqs));
-    for (const row of rows) recordSpan('event:published', { type: row.type, eventId: row.id, traceOf: row.trace_id });
+    for (const row of rows) runWithTrace(row.trace_id, () => recordSpan('event:published', { type: row.type, eventId: row.id, to: subscriptions[row.type] }));
     return rows.length;
   });
 }

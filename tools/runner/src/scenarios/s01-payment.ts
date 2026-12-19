@@ -27,6 +27,7 @@ export const s01: Scenario = {
     const orderId = order.id ?? order.orderId;
     const first = await me.post<any>('payments', `/orders/${orderId}/pay`, {});
     ctx.log('first pay attempt answered', { status: first.status });
+    ctx.log(`trace of this payment: ${me.lastTraceId} (paste it into Ops → Trace to follow it across services)`);
     // The applicant sees "processing" and presses pay again.
     const again = await me.post<any>('payments', `/orders/${orderId}/pay`, {}).catch((e) => ({ error: e.message }));
     ctx.log('second press answered', again);
