@@ -5,3 +5,4 @@ dist/
 coverage/
 .vite/
 tools/load/results/
+demo-video/
