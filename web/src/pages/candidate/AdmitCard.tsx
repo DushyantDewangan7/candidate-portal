@@ -96,7 +96,7 @@ export function CardDL({ c, seat }: { c: any; seat: Loaded<any> }) {
       rows={[
         ['Centre', <span className="stack" style={{ gap: 2 }}><span>{centreName ?? '—'}</span>{centreId ? <span className="mono small muted">{centreId}</span> : null}</span>],
         ['Shift', shiftText(shiftId)],
-        ['Report by', <span className="tnum strong">{pick(c, 'reportingTime') ?? reportingTime(shiftId)}</span>],
+        ['Report by', <span className="tnum strong">{shiftId ? reportingTime(shiftId) : String(pick(c, 'reportingTime') ?? '—').slice(-5)}</span>],
         ['Seat', <>Room <strong className="tnum">{pick(c, 'room') ?? pick(s, 'room') ?? '—'}</strong>, seat <strong className="tnum">{pick(c, 'seatNo') ?? pick(s, 'seatNo') ?? '—'}</strong>{gf ? ', ground floor' : ''}</>],
       ]}
     />

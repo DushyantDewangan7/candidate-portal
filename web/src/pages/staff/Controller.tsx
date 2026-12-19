@@ -66,7 +66,7 @@ export function ControllerOverview() {
       to: `${base}/admit-cards`,
       icon: 'card',
       title: 'Admit cards',
-      detail: unavailable(cardRuns) ?? (card ? <>Run <span className="mono">{shortHash(card.id)}</span>: {num(card.done)} of {num(card.total)} cards</> : 'No admit-card run yet'),
+      detail: unavailable(cardRuns) ?? (card ? <>Run <span className="mono">{shortHash(card.id)}</span>: {Number(card.total) === 0 && card.status === 'COMPLETED' ? 'nothing to print, every seated candidate already had a current card' : <>{num(card.done)} of {num(card.total)} cards</>}</> : 'No admit-card run yet'),
       status: card ? <StatusStamp status={card.status} /> : undefined,
     },
     {
@@ -387,7 +387,7 @@ function AdmitCardRuns() {
         <>
           {sm && total != null && (
             <span className="small tnum strong">
-              {num(done)} of {num(total)} ({pct(done, total).toFixed(1)}%)
+              {Number(total) === 0 && pick(sm, 'status') === 'COMPLETED' ? 'Nothing to print: every seated candidate already had a current card' : <>{num(done)} of {num(total)} ({pct(done, total).toFixed(1)}%)</>}
             </span>
           )}
           <button type="button" className="btn" disabled={start.busy} onClick={async () => { await start.run(); runs.reload(); }}>
@@ -404,7 +404,7 @@ function AdmitCardRuns() {
             <p className="muted small">No admit-card run yet. Start one after allocation: it makes a card for everyone with a seat and no current card.</p>
           ) : (
             <>
-              <Progress value={pct(done, total)} label="Admit cards generated" />
+              <Progress value={Number(total) === 0 && pick(sm, 'status') === 'COMPLETED' ? 100 : pct(done, total)} label="Admit cards generated" />
               <Kpis
                 thin
                 items={[

@@ -179,7 +179,7 @@ function CardSummary({ card, seat }: { card: Loaded<any>; seat: Loaded<any> }) {
             <>
               <p className="strong">{pick(c, 'centre.centreName') ?? pick(s, 'centreName') ?? 'Centre on the card'}</p>
               <p className="small muted">
-                {shiftText(shiftId)}. Report by <span className="tnum strong">{pick(c, 'reportingTime') ?? reportingTime(shiftId)}</span>
+                {shiftText(shiftId)}. Report by <span className="tnum strong">{shiftId ? reportingTime(shiftId) : String(pick(c, 'reportingTime') ?? '—').slice(-5)}</span>
               </p>
             </>
           ) : kind === 'queued' || kind === 'replacing' ? (

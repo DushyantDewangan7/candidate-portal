@@ -295,12 +295,21 @@ const queueNotes: Record<string, string> = {
   'ev.notifications': 'Events that create messages',
 };
 
+/** Queues fed by a repeating job: its next tick always waits as one delayed job, which is not a retry. */
+const scheduledQueues = new Set(['payments.reconcile']);
+
+/** Delayed jobs that are retries: everything delayed except a scheduled queue's next tick. */
+function retrying(r: any): number {
+  return Math.max(0, Number(r.delayed ?? 0) - (scheduledQueues.has(r.name) ? 1 : 0));
+}
+
 /** One word for a queue's health, from its counts. */
 function queueState(r: any): [Tone, string] {
   if (Number(r.paused) > 0) return ['warn', 'Paused'];
   if (Number(r.failed) > 0) return ['danger', 'Dead letters'];
-  if (Number(r.delayed) > 0) return ['warn', 'Retrying'];
+  if (retrying(r) > 0) return ['warn', 'Retrying'];
   if (Number(r.active) > 0 || Number(r.waiting) > 0 || Number(r.prioritized) > 0) return ['info', 'Working'];
+  if (Number(r.delayed) > 0) return ['ok', 'Scheduled'];
   return ['ok', 'Clear'];
 }
 
@@ -319,7 +328,7 @@ function Queues() {
               { key: 'state', label: 'State', render: (r: any) => { const [tone, text] = queueState(r); return <Stamp tone={tone} small>{text}</Stamp>; } },
               { key: 'waiting', label: 'Waiting', num: true, render: (r: any) => num(Number(r.waiting ?? 0) + Number(r.prioritized ?? 0)) },
               { key: 'active', label: 'Active', num: true, render: (r: any) => num(r.active ?? 0) },
-              { key: 'delayed', label: 'Delayed', num: true, render: (r: any) => <span className={Number(r.delayed) > 0 ? 'tone-warn strong' : 'muted'}>{num(r.delayed ?? 0)}</span> },
+              { key: 'delayed', label: 'Delayed', num: true, render: (r: any) => <span className={retrying(r) > 0 ? 'tone-warn strong' : 'muted'}>{num(r.delayed ?? 0)}</span> },
               { key: 'failed', label: 'Dead letters', num: true, render: (r: any) => <span className={Number(r.failed) > 0 ? 'tone-danger strong' : 'muted'}>{num(r.failed ?? 0)}</span> },
               { key: 'workers', label: 'Workers', num: true, render: (r: any) => num(r.workers ?? 0) },
               { key: 'note', label: 'Note', render: (r: any) => <span className="small muted">{Number(r.paused) > 0 ? 'Paused. ' : ''}{queueNotes[r.name] ?? (String(r.name).startsWith('ev.') ? 'Events for this service' : '')}</span> },
