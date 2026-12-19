@@ -53,7 +53,11 @@ QR_SECRET=$(openssl rand -hex 32)
 EOF
 fi
 
-docker compose up -d --build
+# Every service uses one image (parikshahub/app:local): build it once, then the web image, then
+# start. Building them in parallel makes newer Docker fail with "image ... already exists".
+docker compose build registration
+docker compose build web
+docker compose up -d
 
 # Wait for the demo data, then play the exam lifecycle once (all 18 scenarios, seed 42).
 for _ in $(seq 1 120); do
