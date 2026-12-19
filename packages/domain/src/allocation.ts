@@ -73,7 +73,7 @@ function prepareCandidates(list: readonly AllocCandidate[]): Candidates {
       needsScribe: c.needsScribe === true,
     };
   });
-  // no sort
+  byId.sort((a, b) => cmpStr(a.id, b.id));
   const n = byId.length;
   const ts = new Float64Array(n);
   const later = new Uint8Array(n); // 0 = accessibility needs (goes first), 1 = everyone else
@@ -90,7 +90,7 @@ function prepareCandidates(list: readonly AllocCandidate[]): Candidates {
   const order = new Int32Array(n);
   for (let i = 0; i < n; i++) order[i] = i;
   // index order is id order, so the last key is the id tie-break
-  order.sort((a, b) => later[a] - later[b] || ts[a] - ts[b]);
+  order.sort((a, b) => later[a] - later[b] || ts[a] - ts[b] || a - b);
   return { byId, order, scribeDemand };
 }
 

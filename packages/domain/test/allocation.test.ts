@@ -380,6 +380,14 @@ describe('allocate', () => {
       );
       expect(r.assignments).toHaveLength(900_000);
       expect(new Set(r.assignments.map((a) => a.seatId)).size).toBe(900_000);
+      const seatById = seatMap(allSeats);
+      for (let i = 0; i < candidates.length; i += 667) {
+        // assignments are sorted by candidate id, which here is index order
+        const s = seatById.get(r.assignments[i].seatId)!;
+        expect(r.assignments[i].candidateId).toBe(candidates[i].id);
+        expect(s.groundFloor).toBe(true);
+        if (candidates[i].needsScribe) expect(s.scribeOk).toBe(true);
+      }
       expect(ms).toBeLessThan(20_000);
     },
     180_000,
