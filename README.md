@@ -84,6 +84,10 @@ Webhooks are optional: Dodo cannot reach `localhost`, so locally the worker's st
 
 Scenarios 1 and 9 inject faults into the simulator, so they stop with a clear message unless `PAYMENT_GATEWAY=sim`. Finance sees Dodo payments like any other: **Finance → Orders** and **Ledger** (log in as `finance`).
 
+## Deploy on a server
+
+One machine runs the same `docker compose up` as a laptop. On AWS: launch an Ubuntu 24.04 instance with 8 GB of memory (e.g. `m7i-flex.large`) and 30 GB of disk, allow inbound TCP 80 and 8333, and paste [tools/deploy/ec2-user-data.sh](tools/deploy/ec2-user-data.sh) as its user data. It installs Docker, clones this repository, writes a `.env` with the machine's public address and fresh random secrets (JWT, QR, object-store keys; nothing secret is in git), starts the platform on port 80 with the demo data, and runs the exam lifecycle once (`runner all --seed 42`) so there are admit cards and published results. Setup takes about 15 minutes, the lifecycle run longer; progress is in `/var/log/parikshahub-setup.log` and `/var/log/parikshahub-runner.log`.
+
 ## Documents
 
 | Document | What is in it |
