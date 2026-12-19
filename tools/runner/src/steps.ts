@@ -8,8 +8,8 @@ export const sheetSerial = (candidateId: string) => `SH-${candidateId}`;
 
 export async function latestRun(api: Api, kind = 'FULL'): Promise<any | undefined> {
   const res = await api.get<any>('exam-ops', '/allocation/runs');
-  const runs: any[] = Array.isArray(res) ? res : (res.runs ?? []);
-  return runs.filter((r) => (r.kind ?? 'FULL') === kind).sort((a, b) => String(b.createdAt ?? b.created_at).localeCompare(String(a.createdAt ?? a.created_at)))[0];
+  const runs: any[] = res.runs ?? [];
+  return runs.find((r) => r.kind === kind); // newest first
 }
 
 export async function waitAllConfirmedInExamOps(ctx: Ctx): Promise<number> {
@@ -25,10 +25,10 @@ export async function waitAllConfirmedInExamOps(ctx: Ctx): Promise<number> {
 export async function runAllocation(ctx: Ctx): Promise<any> {
   const controller = await ctx.as('controller');
   const started = await controller.post<any>('exam-ops', '/allocation/runs', {});
-  const runId = started.runId ?? started.id;
+  const runId = started.run.id;
   return ctx.waitFor(`allocation run ${runId}`, async () => {
     const run = await controller.get<any>('exam-ops', `/allocation/runs/${runId}`);
-    if (run.status === 'FAILED') throw new Error(`run failed: ${run.error ?? run.reason}`);
+    if (run.status === 'FAILED') throw new Error(`run failed: ${run.failureReason}`);
     return run.status === 'COMPLETED' ? run : false;
   }, { timeoutMs: 300_000, intervalMs: 1000 });
 }

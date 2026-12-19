@@ -157,7 +157,7 @@ export const s03: Scenario = {
     await controller.post('exam-ops', `/centres/${centreId}/cancel`, { reason: 'Building declared unsafe by the district administration' });
     await ctx.waitFor('the cancellation run', async () => {
       const r = await latestRun(controller, 'CENTRE_CANCELLED');
-      if (r?.status === 'FAILED') throw new Error(`cancellation failed: ${r.error}`);
+      if (r?.status === 'FAILED') throw new Error(`cancellation failed: ${r.failureReason}`);
       return r?.status === 'COMPLETED' ? r : false;
     }, { timeoutMs: 120_000 });
     const seatsAfter = await allSeats(ctx);
