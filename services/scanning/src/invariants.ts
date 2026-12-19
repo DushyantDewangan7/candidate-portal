@@ -28,13 +28,17 @@ export async function checkInvariants(db: Db): Promise<InvariantResult[]> {
     join last_cap c on c.sid = s.sheet_id
     left join last_flag f on f.sid = s.sheet_id
     where s.status in ('QUARANTINED', 'REVIEW', 'FLAGGED') and c.seq > coalesce(f.seq, 0)`);
+  // One pass over the outbox (grouped), not one outbox scan per sheet.
   const capturedNotOnce = await q(sql`
-    with last_flag as (select payload->>'sheetId' as sid, max(seq) as seq from outbox where type = 'SheetFlagged' group by 1)
+    with last_flag as (select payload->>'sheetId' as sid, max(seq) as seq from outbox where type = 'SheetFlagged' group by 1),
+         caps as (
+           select c.payload->>'sheetId' as sid, count(*) as n
+           from outbox c left join last_flag f on f.sid = c.payload->>'sheetId'
+           where c.type = 'SheetCaptured' and c.seq > coalesce(f.seq, 0)
+           group by 1)
     select count(*) as n from sheets s
-    left join last_flag f on f.sid = s.sheet_id
-    where s.status = 'CAPTURED'
-      and (select count(*) from outbox o
-           where o.type = 'SheetCaptured' and o.payload->>'sheetId' = s.sheet_id and o.seq > coalesce(f.seq, 0)) <> 1`);
+    left join caps k on k.sid = s.sheet_id
+    where s.status = 'CAPTURED' and coalesce(k.n, 0) <> 1`);
 
   return [
     { id: 'scanning.serial-once', name: 'No sheet serial stored twice', ok: serialTwice === 0, detail: `${serialTwice} duplicated` },
