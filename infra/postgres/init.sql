@@ -33,3 +33,14 @@ GRANT CONNECT ON DATABASE publicquery TO publicquery;
 -- Scratch database for the platform library's own tests.
 CREATE ROLE platformtest LOGIN PASSWORD 'platformtest_pw';
 CREATE DATABASE platformtest OWNER platformtest;
+
+-- Each service's automated tests run against <name>_test, owned by the same login, so running
+-- the test suite never wipes the demo data.
+CREATE DATABASE registration_test OWNER registration;
+CREATE DATABASE payments_test OWNER payments;
+CREATE DATABASE examops_test OWNER examops;
+CREATE DATABASE admitcards_test OWNER admitcards;
+CREATE DATABASE scanning_test OWNER scanning;
+CREATE DATABASE scoring_test OWNER scoring;
+CREATE DATABASE notifications_test OWNER notifications;
+CREATE DATABASE publicquery_test OWNER publicquery;

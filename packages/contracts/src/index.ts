@@ -1,6 +1,7 @@
 export * from './events';
 export * from './subscriptions';
 export * from './upcasters';
+export * from './reference';
 
 export interface EventEnvelope<P = unknown> {
   /** Unique per event; the dedupe key for every consumer. */
