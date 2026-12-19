@@ -65,3 +65,42 @@ export function maskName(name: string): string {
     .map((w) => w[0] + '•'.repeat(Math.max(3, w.length - 1)))
     .join(' ');
 }
+
+/** QR payload for an admit card: `<cardId>.<signature>`. Admit-cards signs; public-query verifies. */
+export function qrToken(cardId: string, secret = process.env.QR_SECRET ?? 'dev-only-qr-secret'): string {
+  return `${cardId}.${hmacHex(secret, cardId).slice(0, 24)}`;
+}
+export function verifyQrToken(token: string, secret = process.env.QR_SECRET ?? 'dev-only-qr-secret'): string | null {
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const cardId = token.slice(0, dot);
+  return safeEqual(qrToken(cardId, secret), token) ? cardId : null;
+}
+
+/**
+ * Department webhook signature: header `x-ph-signature: t=<unix seconds>,v1=<hex>` where
+ * v1 = HMAC-SHA256(secret, `${t}.${rawBody}`). Receivers reject bad signatures and timestamps
+ * older than their tolerance (replays).
+ */
+export function signWebhook(secret: string, rawBody: string, t = Math.floor(Date.now() / 1000)): string {
+  return `t=${t},v1=${hmacHex(secret, `${t}.${rawBody}`)}`;
+}
+export function verifyWebhook(secret: string, rawBody: string, header: string | undefined, toleranceSec = 7 * 24 * 3600, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  if (!header) return false;
+  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=') as [string, string]));
+  const t = Number(parts.t);
+  if (!t || !parts.v1 || Math.abs(nowSec - t) > toleranceSec) return false;
+  return safeEqual(hmacHex(secret, `${t}.${rawBody}`), parts.v1);
+}
+
+/** Per-department webhook secret (local demo derivation; production would store one per department). */
+export function departmentSecret(departmentId: string, base = process.env.DEPT_SECRET_BASE ?? 'dev-only-dept-secret'): string {
+  return hmacHex(base, departmentId);
+}
+
+/** Alerts for humans (corrupt sheets, dead letters, blocked publication): a capped Redis list ops shows. */
+export async function raiseAlert(kind: string, message: string, detail: Record<string, unknown> = {}): Promise<void> {
+  const { getRedis } = await import('./redis');
+  const entry = JSON.stringify({ at: new Date().toISOString(), kind, message, ...detail });
+  await getRedis().multi().lpush('ph:alerts', entry).ltrim('ph:alerts', 0, 999).exec();
+}

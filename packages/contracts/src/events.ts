@@ -176,3 +176,29 @@ export type ObjectionsDecided = z.infer<typeof ObjectionsDecidedV1>;
 export type ResultRevisionStaged = z.infer<typeof ResultRevisionStagedV1>;
 export type ResultRevisionDisarmed = z.infer<typeof ResultRevisionDisarmedV1>;
 export type SelectionChanged = z.infer<typeof SelectionChangedV1>;
+
+/**
+ * One line of a staged result file (`results/rev-<n>.jsonl` in object storage). Scoring writes
+ * it; public-query loads it. Large result sets travel by reference (claim check), not inside
+ * the ResultRevisionStaged event.
+ */
+export const ResultRowV1 = z.object({
+  candidateId: id,
+  name: z.string(),
+  dob: z.string(),
+  shiftId: id,
+  sheetId: id,
+  imageKey: z.string(),
+  imageSha256: z.string(),
+  keyVersion: z.number().int(),
+  normalisationVersion: z.number().int(),
+  rawQ: z.number().int(),
+  correct: z.number().int(),
+  wrong: z.number().int(),
+  blank: z.number().int(),
+  dropped: z.number().int(),
+  normalised: z.number(),
+  rank: z.number().int(),
+  selection: z.string().nullable(),
+});
+export type ResultRow = z.infer<typeof ResultRowV1>;
