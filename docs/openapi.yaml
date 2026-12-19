@@ -327,6 +327,13 @@ paths:
       responses:
         "200": { description: "OK" }
         "4XX": { description: "Error", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  "/admit-cards/stats":
+    get:
+      tags: ["admit-cards"]
+      summary: "GET /stats"
+      responses:
+        "200": { description: "OK" }
+        "4XX": { description: "Error", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   "/scanning/batches":
     post:
       tags: ["scanning"]
