@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { buckets, queues, reportingTimeFor } from '@ph/contracts';
-import { appendEvent, clock, currentTraceId, env, maskName, qrToken, queue, s3, type Db } from '@ph/platform';
+import { appendEvent, clock, currentTraceId, env, faults, maskName, qrToken, queue, s3, type Db } from '@ph/platform';
 import type { Queue } from 'bullmq';
 import { candidates, cards, tasks } from './schema';
 import { renderCardPdf } from './pdf';
@@ -36,8 +36,15 @@ export function cardIdFor(candidateId: string, version: number): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** Version 2 (with reportingTime) unless this producer is pinned to v1 (scenario 17's old producer). */
-const issuedEventVersion = () => (env('ADMIT_CARD_EVENT_VERSION', '2') === '1' ? 1 : 2);
+/**
+ * Version 2 (with reportingTime) unless this producer is pinned to v1, by env or at runtime by the
+ * `admit-cards` fault switch `eventVersion` (scenario 17 runs old and new producers side by side).
+ */
+async function issuedEventVersion(): Promise<1 | 2> {
+  const runtime = (await faults.get('admit-cards')).eventVersion;
+  const v = runtime !== undefined ? String(runtime) : env('ADMIT_CARD_EVENT_VERSION', '2');
+  return v === '1' ? 1 : 2;
+}
 
 /** Creates the projection row if this is the first event about the candidate, then locks it. */
 export async function lockCandidate(tx: Db, candidateId: string): Promise<Candidate> {
@@ -242,7 +249,7 @@ export async function generateCard(
       candidateId, cardId, version, pdfKey, centreId: card.centreId, centreName: card.centreName, shiftId: card.shiftId,
       seatNo: card.seatNo, room: card.room, maskedName: maskName(c.name), issuedAt,
     };
-    const eventVersion = issuedEventVersion();
+    const eventVersion = await issuedEventVersion();
     await appendEvent(tx, {
       type: 'AdmitCardIssued',
       version: eventVersion,
