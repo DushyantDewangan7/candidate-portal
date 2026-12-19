@@ -174,8 +174,8 @@ export async function seedCandidates(db: Db, count: number, seed: number, start 
   const BATCH = 1000;
   for (let off = 0; off < count; off += BATCH) {
     const n = Math.min(BATCH, count - off);
-    const userRows = [];
-    const appRows = [];
+    const userRows: (typeof users.$inferInsert)[] = [];
+    const appRows: (typeof applications.$inferInsert)[] = [];
     for (let i = 0; i < n; i++) {
       const no = start + off + i;
       const candidateId = `C${String(no).padStart(7, '0')}`;
